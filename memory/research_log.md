@@ -2970,3 +2970,1066 @@ Live open-window check: equity $54,603.89, cash $29,542.81, buying power $188,34
 ## 2026-07-20
 ### Close
 Day P/L: -$32.93 (-0.06%) versus the execute-time equity of $54,342.72. Top winner: PEP (+$13.98 in market value); top loser: SHW (-$25.78). Watch tomorrow whether the broad weakness in SHW and BLK persists after their late-session declines, while maintaining attention to risk-on breadth. vs SPY since inception: +4.3 pts
+## 2026-07-21
+### Pre-market
+Macro context: FOMC meeting Jul 28-29 (decision Jul 29, 14:00 ET) is within 7 days; do not add rate-sensitive exposure ahead of it, and monitor existing JPM, BLK, HD and AGG for rate-driven volatility. Risk regime remains risk_on (VIX 18.8, breadth 57%, positive 10Y-2Y curve). Note: `web_search` is not available in the exposed tool namespace, so the source URLs below are the available local scraped overnight-news sources.
+
+- **GOOGL** (~$1,500): Alphabet reports Q2 after the Jul 22 close, with the catalyst centered on whether AI chip-roadmap, Search and Cloud monetization support its elevated infrastructure spending.
+  - Why mispriced: Discussion of Alphabet's funding and long-dated bond issuance can emphasize capex and financing pressure while understating the earnings power if Cloud growth and AI-related demand convert to revenue and margin.
+  - What market is missing: The new AI-chip roadmap and reports of Anthropic-related upside create a plausible operational confirmation path beyond generic AI enthusiasm; this offsets, but does not erase, recent disclosed David J. Taylor sales.
+  - Datable catalyst: Q2 earnings on 2026-07-22 after close; watch Google Cloud revenue and operating margin, Search monetization, capex/financing detail, and AI-chip roadmap commentary.
+  - Key risk (what makes this wrong): A further capex step-up without matching Cloud-margin or monetization evidence, or unfavorable regulatory commentary, could de-rate free-cash-flow expectations immediately after the print.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/buy-alphabet-stock-july-22-092200674.html; https://www.cnbc.com/2026/07/20/2-things-capping-monday-market-rally-alphabet-new-ai-chip-plans.html; https://finance.yahoo.com/markets/stocks/articles/anthropic-boost-alphabet-earnings-stratosphere-163311177.html
+
+- **TSLA** (~$1,250): Tesla reports Q2 after the Jul 22 close, providing a defined margin, cash-flow and forward-demand test for its AI/autonomy valuation narrative.
+  - Why mispriced: Pre-earnings attention is polarized between a sky-high bar and headline EPS, potentially underweighting the degree to which automotive gross margin, energy-storage growth, free cash flow and concrete autonomy timing will reset forward estimates.
+  - What market is missing: Disclosed Gilbert Cisneros purchases provide modest positioning support, while credible energy-storage growth and disciplined cash use could demonstrate that the AI investment case has nearer-term operating funding than skeptics expect.
+  - Datable catalyst: Q2 earnings on 2026-07-22 after close; watch automotive gross margin excluding credits, free cash flow/cash burn, energy-storage growth, deliveries and inventory, and 2026 vehicle/autonomy outlook.
+  - Key risk (what makes this wrong): Recent reporting explicitly flags cash burn and a high earnings bar; weak demand, pricing pressure, delayed autonomy milestones or negative free-cash-flow commentary could overwhelm any narrative improvement.
+  - Sources: https://finance.yahoo.com/technology/ai/articles/tesla-cash-burn-test-investor-100151216.html; https://www.cnbc.com/2026/07/20/the-bar-for-tesla-earnings-is-sky-high-heres-why-and-how-options-traders-can-capitalize.html; https://www.marketwatch.com/story/tesla-investors-share-their-most-burning-questions-ahead-of-earnings-7065c7c5?mod=mw_rss_topstories
+
+- **RTX** (~$1,500): RTX reports Q2 before the Jul 23 open, with Farnborough-related commercial-aerospace deal activity and a new five-year Pratt & Whitney Canada maintenance agreement supporting an aftermarket/order-quality checkpoint.
+  - Why mispriced: The market may focus on the near-term earnings bar and legacy aerospace execution concerns while underweighting the recurring nature of engine-maintenance wins and commercial aerospace demand visibility.
+  - What market is missing: The Emerald Airlines five-year maintenance agreement and reported Farnborough activity point to service and installed-base demand that can support aftermarket mix and backlog quality even if headline quarterly growth is uneven.
+  - Datable catalyst: Q2 earnings on 2026-07-23 before market open; watch Pratt & Whitney aftermarket sales and margin, commercial-aerospace backlog/orders, supply-chain execution, free cash flow and full-year guidance.
+  - Key risk (what makes this wrong): Supply-chain disruptions, unfavorable engine-program costs, weak margin conversion, or cautious guidance can negate the benefit of new service agreements; no fresh politician or 13F tailwind appeared in the local signal feed.
+  - Sources: https://seekingalpha.com/news/4615702-rtxs-pratt-whitney-canada-secures-5-year-engine-maintenance-agreement-with-emerald-airlines?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://www.investors.com/news/boeing-airbus-farnborough-airshow-rtx-plane-orders-evtols/?src=A00220&yptr=yahoo; https://seekingalpha.com/news/4614070-ge-aerospace-rtx-q2-earnings-on-deck-what-to-expect?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+Earnings prep: No current held position appears in the next-seven-day earnings feed; therefore no held-position bull/base/bear preview is required today.
+## 2026-07-21
+### Execute
+Live open-window check: equity $54,271.12, cash $30,942.88, buying power $189,090.60, and 10 live positions before execution. Regime is risk_on per routine context.
+
+**Bought:** None. GOOGL and TSLA report after the Jul 22 close and RTX reports before the Jul 23 open, all inside the buy handler’s two-day earnings exclusion. No orders were submitted because each otherwise-valid catalyst is too close to its binary earnings event.
+
+**Skipped:** GOOGL (AI/Cloud monetization) and TSLA (margins/cash flow/autonomy outlook) due to Jul 22 earnings proximity; RTX (aftermarket and backlog-quality setup) due to Jul 23 earnings proximity. No top-ups were proposed in today’s pre-market entry. Portfolio.md was refreshed from live Alpaca state; no orders were placed.
+## 2026-07-21
+### Midday
+- Completed midday risk scan using live Alpaca positions at 17:00 UTC. No position was down 7% or more from average cost, so no stop-loss exits were required; SHW was the largest loser at approximately -6.0%.
+- No position was up 15% or more from average cost, so no trailing stops were tightened to 7%. No fresh positions were opened.
+## 2026-07-21
+### Close
+Day P/L: -$95.62 (-0.18%) versus the execute-time equity snapshot of $54,394.56. Top winner: UNH, +$10.67 in market value on the day; top loser: BLK, -$38.14. Watch whether today’s late-session weakness in BLK, SHW, and V persists into tomorrow despite the risk-on backdrop. vs SPY since inception: +3.4 pts
+## 2026-07-22
+### Pre-market
+Macro context: FOMC Jul 28-29 (decision Jul 29, 14:00 ET) is within 7 days; it is most relevant to existing JPM, BLK, HD and AGG exposure, so avoid adding rate-sensitive risk into the decision. The requested `web_search` tool is not available in this environment; sources below are the available local-news URLs, and candidates remain earnings-proximity watch items rather than immediate buys.
+
+- **GOOGL** (~$1,500): Alphabet reports Q2 after today’s close, with Search/Cloud AI monetization and capex discipline the decisive validation point.
+  - Why mispriced: The pre-print debate is emphasizing an elevated bar and infrastructure spending, while a Cloud margin and Search-monetization beat would support earnings power that is not captured by a capex-only framing.
+  - What market is missing: New AI-model discussion and the previously reported Berkshire initiation offer a quality/operational counterweight to capex anxiety, although disclosed David J. Taylor sales are a real caution rather than a tailwind.
+  - Datable catalyst: Q2 earnings, 2026-07-22 after close; monitor Google Cloud revenue and operating margin, Search growth, capex/financing detail and regulatory commentary.
+  - Key risk (what makes this wrong): Additional capex without corresponding Cloud profitability or AI revenue evidence, or adverse antitrust language, could lower free-cash-flow expectations after the print.
+  - Sources: https://finance.yahoo.com/markets/live/stock-market-today-wednesday-july-22-dow-sp-500-nasdaq-alphabet-tesla-083644887.html; https://seekingalpha.com/news/4616165-beyond-meh-what-it-takes-for-alphabet-to-trigger-bullish-reversal?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://www.cnbc.com/2026/07/21/apple-prepares-a-new-way-to-buy-iphones-plus-making-sense-of-googles-new-ai-models.html
+
+- **RTX** (~$1,500): RTX reports Q2 before the Jul 23 open, with Farnborough engine/defense activity and a five-year Pratt & Whitney Canada maintenance win setting up an aftermarket, backlog and margin-quality test.
+  - Why mispriced: Attention on the immediate earnings bar and legacy execution risks can underweight the recurring revenue and installed-base visibility conveyed by new engine-maintenance contracts.
+  - What market is missing: Farnborough deal activity, defense-program visibility and the Emerald Airlines five-year agreement could confirm aftermarket demand and backlog quality even if headline quarterly growth is uneven; no supportive local politician or 13F signal was found.
+  - Datable catalyst: Q2 earnings, 2026-07-23 before market open; monitor Pratt & Whitney aftermarket sales/margin, commercial backlog, supply-chain execution, free cash flow and full-year guidance.
+  - Key risk (what makes this wrong): Engine-program costs, supply-chain disruption or a cautious free-cash-flow/margin outlook can negate the service-contract signal and lead to a post-print de-rate.
+  - Sources: https://seekingalpha.com/news/4615858-rtx-highlights-engine-orders-defense-programs-at-farnborough-airshow?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://seekingalpha.com/news/4615702-rtxs-pratt-whitney-canada-secures-5-year-engine-maintenance-agreement-with-emerald-airlines?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://www.investors.com/news/boeing-airbus-farnborough-airshow-rtx-plane-orders-evtols/?src=A00220&yptr=yahoo
+
+- **LMT** (~$1,500): Lockheed reports Q2 before the Jul 23 open, with lower-cost Patriot/counter-drone product announcements and the Venus Aerospace propulsion partnership providing a defense-program and technology-execution checkpoint.
+  - Why mispriced: A market focused on a mature-defense earnings bar may underweight how lower-cost air-defense offerings can broaden demand and support program relevance amid counter-drone needs.
+  - What market is missing: The Patriot/counter-drone launch and rotating-detonation-engine partnership give management concrete technology and product-update evidence to pair with the quarter; no fresh local politician or 13F positioning signal was identified.
+  - Datable catalyst: Q2 earnings, 2026-07-23 before market open; monitor missile-program demand, backlog, aeronautics margins, cash conversion and full-year guidance.
+  - Key risk (what makes this wrong): Program timing, fixed-price cost pressure, unfavorable mix or weak cash conversion could overwhelm product-news optimism and make the apparent catalyst non-monetizable.
+  - Sources: https://seekingalpha.com/news/4615249-lockheed-martin-unveils-lower-cost-patriot-missile-counter-drone-system-beta-partnership?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://seekingalpha.com/news/4616042-lockheed-martin-venus-aerospace-team-on-rotating-detonation-rocket-engine?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+Earnings prep (held positions reporting within 5 trading days):
+- **V** reports 2026-07-28 after close:
+  - Bull: rev $10.6B (+12%), EPS $3.40, key driver: cross-border volume and processed-transaction growth above expectations with stable incentives.
+  - Base: rev $10.3B (+9%), EPS $3.23, key driver: resilient payment volumes, steady cross-border mix and unchanged full-year operating-expense discipline.
+  - Bear: rev $9.9B (+5%), EPS $3.05, key driver: softer cross-border and consumer-spend trends, higher incentives or cautious revenue guidance.
+  - Action: hold full current position; it is a modest winner with disclosed David J. Taylor purchases as secondary support, but do not add before the binary event and FOMC week.
+- **SHW** reports 2026-07-28 before market open:
+  - Bull: rev $6.7B (+5%), EPS $3.85, key driver: professional-paint demand, price/mix and gross-margin recovery with maintained full-year guidance.
+  - Base: rev $6.5B (+2%), EPS $3.56, key driver: stable contractor demand and incremental margin improvement offsetting soft DIY/housing activity.
+  - Bear: rev $6.2B (-3%), EPS $3.15, key driver: weaker volume, continued housing/DIY softness, unfavorable raw-material costs or reduced guidance.
+  - Action: trim 25% before earnings if the position does not recover materially; SHW is the book’s largest recent drawdown and local feeds show repeated Maria Elvira Salazar sale disclosures, so the risk/reward into a housing-sensitive binary print is unfavorable.
+## 2026-07-22
+### Execute
+Live open-window check: equity $54,317.31, cash $30,942.88, buying power $189,219.91, and 10 positions. No buys were placed. GOOGL reports after today’s close, while RTX and LMT report before the Jul 23 open; all are inside the handler’s two-day earnings exclusion, so their otherwise-defined catalysts are not compliant entries. No top-ups were proposed in today’s Pre-market section. Portfolio.md was refreshed from the live Alpaca book.
+## 2026-07-22
+### Close
+Day P/L: -$37.99 (-0.07%) versus the execute-time equity snapshot. Top winner: BLK, +$22.47 in marked-to-market value today; top loser: V, -$22.45. Watch SHW tomorrow: its unrealized loss is now -6.83% versus average cost, close to the -7% midday risk exit threshold. vs SPY since inception: +3.7 pts
+## 2026-07-23
+### Pre-market
+Macro context: FOMC Jul 28-29 (decision Jul 29, 14:00 ET) is within 7 days; pre-positioning is to avoid adding rate-sensitive exposure ahead of the decision and monitor JPM, BLK, HD and AGG. No CPI or jobs release falls within the window. Risk backdrop is risk_on (VIX 17.1, breadth 58%, 10Y-2Y +0.37).
+
+Note: `web_search` is not exposed in this environment, so the URLs below are the available recent-news sources rather than web-search results. These are research candidates only; their Jul 29 earnings dates make them unsuitable for a pre-earnings entry under the execution proximity rule.
+
+- **MSFT** (~$1,500): Q2 earnings after the Jul 29 close will test whether expanding AI deployments and cloud demand can absorb elevated infrastructure spending.
+  - Why mispriced: Commentary is split between a potential stock inflection and AI’s free-cash-flow burden, which can underweight the revenue and Azure-demand payoff from an accelerating AI deployment cycle.
+  - What market is missing: The reported AMD/Microsoft AI arrangement could broaden accelerator supply and support a sharper AI-services ramp, while recent disclosed buys by Gilbert Cisneros and Cleo Fields are modest secondary confirmation.
+  - Datable catalyst: Q2 earnings on 2026-07-29 after close; watch Azure growth, AI contribution, commercial RPO, capex/free-cash-flow conversion and forward cloud guidance.
+  - Key risk (what makes this wrong): AI capital expenditures may rise faster than monetization, cloud growth could decelerate, or the AMD deployment could create execution costs without a near-term revenue benefit.
+  - Sources: https://seekingalpha.com/news/4616495-amds-deal-with-microsoft-is-a-precursor-to-sharp-ramp-in-ai-deployments-wedbush?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://finance.yahoo.com/technology/articles/ai-eating-big-tech-free-134937737.html; https://www.marketwatch.com/story/is-microsofts-stock-set-for-a-breakout-this-analyst-says-a-major-inflection-is-in-the-cards-53c312e4?mod=mw_rss_topstories
+
+- **META** (~$1,250): Q2 earnings after the Jul 29 close provide a defined checkpoint on advertising durability and whether AI/cloud investment plans can create a credible new monetization vector.
+  - Why mispriced: The discussion emphasizes prospective Anthropic financing and large off-balance-sheet commitments, potentially obscuring how a resilient ad engine could fund AI investment without an immediate earnings reset.
+  - What market is missing: A $10B Anthropic-deal discussion suggests a possible path to strategic cloud positioning beyond consumer AI, and a recent Meta addiction plaintiff withdrawal reduces one discrete litigation overhang; disclosed trades are mixed rather than a clean positioning tailwind.
+  - Datable catalyst: Q2 earnings on 2026-07-29 after close; watch ad impressions and price, Reels/AI engagement, operating margin, 2026 capex guidance and any Anthropic/cloud-deal detail.
+  - Key risk (what makes this wrong): Higher capex, a weak ad-pricing or engagement trend, regulatory/litigation developments, or an expensive Anthropic commitment without clear economics could cause a multiple de-rate.
+  - Sources: https://finance.yahoo.com/technology/ai/articles/mark-zuckerbergs-meta-talks-10-164656338.html; https://finance.yahoo.com/markets/stocks/articles/meta-platforms-420-billion-hidden-160641191.html; https://seekingalpha.com/news/4616850-meta-plaintiff-drops-addiction-lawsuit?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **QCOM** (~$1,250): Q2 earnings after the Jul 29 close will test whether the Samsung Galaxy design partnership and non-handset growth can offset a mature smartphone-cycle framing.
+  - Why mispriced: Focusing on handset cyclicality can understate the earnings relevance of a broad Samsung Galaxy design win and Qualcomm’s exposure to adjacent compute/connectivity markets.
+  - What market is missing: The reported Samsung partnership supplies a specific flagship-product validation ahead of earnings, while repeated disclosed Maria Elvira Salazar purchases are a modest positioning tailwind.
+  - Datable catalyst: Q2 earnings on 2026-07-29 after close; watch handset revenue, premium Android share, automotive/IoT growth, gross margin and forward chipset demand commentary.
+  - Key risk (what makes this wrong): Samsung volumes or mix may disappoint, smartphone demand may remain soft, or a customer/product-cycle benefit may already be reflected in consensus estimates.
+  - Sources: https://seekingalpha.com/news/4616613-qualcomm-partners-with-samsung-to-power-upcoming-galaxy-lineup?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://finance.yahoo.com/markets/stocks/articles/real-engine-driving-qualcomm-stock-140940785.html
+
+Earnings prep (held positions reporting within 5 trading days):
+- **V** reports 2026-07-28 after close:
+  - Bull: rev $10.6B (+12%), EPS $3.40, key driver: cross-border volume and processed-transaction growth above expectations with stable incentives.
+  - Base: rev $10.3B (+9%), EPS $3.23, key driver: resilient payment volumes, steady cross-border mix and unchanged operating-expense discipline.
+  - Bear: rev $9.9B (+5%), EPS $3.05, key driver: softer cross-border and consumer-spend trends, higher incentives or cautious revenue guidance.
+  - Action: hold full; it is a modestly sized winner and recent coverage remains constructive, but do not add ahead of the binary earnings/FOMC week.
+- **SHW** reports 2026-07-28 before market open:
+  - Bull: rev $6.7B (+5%), EPS $3.85, key driver: professional-paint demand, price/mix and gross-margin recovery with maintained full-year guidance.
+  - Base: rev $6.5B (+2%), EPS $3.56, key driver: stable contractor demand and incremental margin improvement offsetting soft DIY/housing activity.
+  - Bear: rev $6.2B (-3%), EPS $3.15, key driver: weaker volume, continued housing/DIY softness, unfavorable raw-material costs or reduced guidance.
+  - Action: trim 25% before earnings if the position has not recovered materially; its drawdown was close to the -7% risk threshold at last close and housing-sensitive earnings risk is asymmetric.
+## 2026-07-23
+### Execute
+Live open-window check: equity $54,078.81, cash and buying power $30,942.88, with 10 positions. No buys were submitted. The Pre-market candidates MSFT, META and QCOM report after the Jul 29 close, only four trading sessions away; the strategy directs us to avoid new positions reporting within five days unless the thesis is explicitly the earnings event, and these were researched as post-event candidates rather than binary pre-print trades. No top-ups were proposed. Portfolio.md was refreshed from the live Alpaca book.
+## 2026-07-23
+### Midday
+- Completed mandated midday risk scan using live account state. SHW was down 9.24% versus its $343.360947 average cost, exceeding the 7% stop-loss rule; submitted a full exit for 7.56 shares. The position no longer appears in the post-action portfolio and cash is $33,298.20.
+- No remaining holding was down 7% or more from average cost. No holding was up 15% or more, so no trailing stops were tightened to 7%. No fresh positions were opened.
+### Close
+Day P/L: +$28.47 (+0.05%) versus the execute-time equity of $54,101.76. Top winner: JPM (+$14.14 in market value from the morning snapshot); top loser: HD (-$5.80). Watch PEP tomorrow: it remains the largest unrealized loser in the closing book and should be monitored for continued weakness. vs SPY since inception: +4.46 pts.
+## 2026-07-24
+### Pre-market
+Macro context: FOMC Jul 28-29 (decision Jul 29, 14:00 ET) is within 7 days; it is most relevant to existing JPM, BLK, HD and AGG exposure. No CPI or jobs report is scheduled within the window. Pre-positioning: do not add rate-sensitive risk ahead of the decision. Risk backdrop remains risk_on (VIX 16.6, breadth 53%, 10Y-2Y +0.36). `web_search` is not available in the exposed tool namespace, so source links below are the available overnight/local-news links; no web searches were possible.
+
+- **MSFT** (~$1,500): Microsoft’s expanded Databricks partnership offers an enterprise-AI adoption data point ahead of Q2 results after the Jul 29 close.
+  - Why mispriced: The post-Alphabet selloff has reinforced a capex-first framing for mega-cap AI, which can understate the incremental enterprise distribution and consumption opportunity from a scaled Databricks collaboration.
+  - What market is missing: Enterprise AI deployment could translate into Azure consumption and commercial commitments sooner than the broad capex debate assumes; recent disclosed buys by Gilbert Cisneros and Cleo Fields are only secondary confirmation.
+  - Datable catalyst: Q2 earnings on 2026-07-29 after close; watch Azure growth, AI contribution, commercial RPO, capex/free-cash-flow conversion and forward cloud guidance.
+  - Key risk (what makes this wrong): The partnership may be strategically positive but too immaterial for the quarter, while capex growth, a cloud slowdown or elevated options-implied volatility could dominate the stock’s reaction.
+  - Sources: https://seekingalpha.com/news/4617484-microsoft-databricks-expand-partnership-to-scale-enterprise-ai?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://www.marketwatch.com/story/s-p-500-flashes-sell-signals-options-traders-are-bracing-for-wild-swings-in-apple-meta-and-microsoft-83ff7d65?mod=mw_rss_topstories; https://finance.yahoo.com/technology/ai/articles/microsoft-390-irrational-ai-capex-132520911.html
+
+- **META** (~$1,250): Meta’s Jul 29 Q2 report will test whether AI-driven advertising performance can fund the company’s investment cycle after Alphabet’s capex-led repricing of peer valuations.
+  - Why mispriced: The market is likely extrapolating Alphabet’s capex reaction across the group, potentially overlooking Meta’s distinct ad-funded earnings engine and the near-term monetization evidence available in impressions, pricing and engagement.
+  - What market is missing: If ad pricing and AI-driven engagement remain resilient, Meta can demonstrate that investment spending is supported by operating cash generation rather than simply being a multiple drag; disclosed political trades are mixed and not a decisive signal.
+  - Datable catalyst: Q2 earnings on 2026-07-29 after close; watch ad impressions and price, Reels/AI engagement, operating margin, 2026 capex guidance and any strategic-cloud commitments.
+  - Key risk (what makes this wrong): Higher capex, decelerating ad pricing/engagement, regulatory developments or a cautious outlook could validate a broader AI free-cash-flow de-rating.
+  - Sources: https://finance.yahoo.com/technology/ai/articles/meta-platforms-meta-strengthens-ad-142549142.html; https://finance.yahoo.com/markets/stocks/articles/alphabet-drops-6-soaring-ai-140047689.html; https://www.marketwatch.com/story/s-p-500-flashes-sell-signals-options-traders-are-bracing-for-wild-swings-in-apple-meta-and-microsoft-83ff7d65?mod=mw_rss_topstories
+
+- **QCOM** (~$1,250): Qualcomm’s Samsung Galaxy design partnership provides a specific flagship-device validation ahead of its Jul 29 Q2 report.
+  - Why mispriced: A handset-cycle framing can underweight the profit and premium-share implications of a broad Galaxy design win alongside automotive and IoT growth.
+  - What market is missing: Confirmation of Snapdragon content in an upcoming Galaxy lineup could improve visibility into premium Android mix, while repeated Maria Elvira Salazar purchase disclosures are modest ancillary support rather than the core thesis.
+  - Datable catalyst: Q2 earnings on 2026-07-29 after close; watch handset revenue, premium Android demand, automotive/IoT growth, gross margin and forward chipset commentary.
+  - Key risk (what makes this wrong): The design win may already be embedded in estimates, device volumes could disappoint, or smartphone weakness could exceed non-handset growth.
+  - Sources: https://seekingalpha.com/news/4616613-qualcomm-partners-with-samsung-to-power-upcoming-galaxy-lineup?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://finance.yahoo.com/markets/stocks/articles/qualcomms-ai-story-hot-why-123804375.html; https://finance.yahoo.com/markets/stocks/articles/real-engine-driving-qualcomm-stock-140940785.html
+
+Earnings prep (held positions reporting within 5 trading days):
+- **V** reports 2026-07-28 after close:
+  - Bull: rev $10.6B (+12%), EPS $3.40, key driver: cross-border volume and processed-transaction growth above expectations with stable incentives.
+  - Base: rev $10.3B (+9%), EPS $3.23, key driver: resilient payment volumes, steady cross-border mix and unchanged operating-expense discipline.
+  - Bear: rev $9.9B (+5%), EPS $3.05, key driver: softer cross-border and consumer-spend trends, higher incentives or cautious revenue guidance.
+  - Action: hold full current position; local coverage remains constructive on consumer credit demand and a David J. Taylor purchase is secondary support, but do not add before this binary report or the FOMC decision.
+## 2026-07-24
+### Execute
+Live open-window check: equity $54,182.94, cash $33,298.18, buying power $191,670.04, and nine positions. No buys were placed. The only pre-market ideas—MSFT, META and QCOM—each report after the Jul 29 close, within the strategy’s five-trading-day earnings avoidance window; their theses were research/watch setups rather than explicitly approved binary earnings trades. No top-ups were proposed. Portfolio.md was refreshed from the live Alpaca book.
+## 2026-07-27
+### Pre-market
+Macro context: FOMC Jul 28-29 (decision Jul 29, 14:00 ET) is within 7 days; it is most relevant to existing JPM, BLK, HD and AGG exposure, so avoid adding rate-sensitive risk before the decision. No CPI or jobs report falls within the window. Risk backdrop is risk_on (VIX 18.7, breadth 53%, 10Y-2Y +0.36). `web_search` is not exposed in this environment; sources below are the available recent-news URLs.
+
+- **MSFT** (~$1,500): Microsoft’s Jul 29 Q2 report is the next test of whether cloud/AI revenue can validate the company’s investment cycle amid renewed open-weight AI competition.
+  - Why mispriced: The current discussion treats the AI build-out primarily as a spending burden, while consensus can still be too conservative on Azure consumption and commercial commitment conversion if enterprise AI deployment is broadening.
+  - What market is missing: Microsoft’s fight for open-weight AI distribution is strategically relevant because developer adoption can expand Azure workload demand and reduce the risk that AI spending produces no monetizable platform advantage; Gilbert Cisneros and Cleo Fields disclosed purchases are modest ancillary support.
+  - Datable catalyst: Q2 earnings, 2026-07-29 after close; monitor Azure growth, commercial RPO, AI contribution, capex/free-cash-flow conversion and forward cloud guidance.
+  - Key risk (what makes this wrong): Capex may outrun AI revenue, Azure growth may decelerate, or management may guide to weaker free-cash-flow conversion, leaving valuation vulnerable despite strategic AI progress.
+  - Sources: https://seekingalpha.com/news/4618564-why-nvidia-microsoft-and-meta-are-fighting-for-open-weight-ai?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://finance.yahoo.com/markets/stocks/articles/microsofts-next-earnings-report-july-221001552.html; https://seekingalpha.com/news/4618059-earnings-week-ahead-aapl-msft-amzn-meta-xom-pypl-cvx-f-ko-abbv-v-qcom-ba-mo-sofi-and-more?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **META** (~$1,250): Meta’s Jul 29 Q2 earnings will show whether its ad engine and AI-led engagement can support elevated infrastructure spending better than investors currently assume.
+  - Why mispriced: Meta is down nearly 10% in 2026 and the market may be extrapolating a generic AI-capex de-rating rather than differentiating its highly cash-generative advertising model.
+  - What market is missing: AI investment can be self-funded if ad pricing, impressions and engagement remain resilient, creating a more favorable spend-to-monetization equation than the market’s capex-first framing; disclosed positioning is mixed, with a recent Daniel Crenshaw sale offset by a John McGuire purchase.
+  - Datable catalyst: Q2 earnings, 2026-07-29 after close; monitor ad impressions and price, Reels/AI engagement, operating margin, 2026 capex guidance and any strategic-cloud commitment detail.
+  - Key risk (what makes this wrong): Higher capex, weaker ad pricing or engagement, or cautious forward guidance would validate the free-cash-flow concern and could cause a further multiple reset.
+  - Sources: https://seekingalpha.com/news/4618564-why-nvidia-microsoft-and-meta-are-fighting-for-open-weight-ai?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://finance.yahoo.com/markets/stocks/articles/meta-stock-down-nearly-10-163549883.html; https://seekingalpha.com/news/4618059-earnings-week-ahead-aapl-msft-amzn-meta-xom-pypl-cvx-f-ko-abbv-v-qcom-ba-mo-sofi-and-more?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **QCOM** (~$1,250): Qualcomm’s Jul 29 Q2 report is a defined test of whether premium handset content and adjacent AI/connectivity businesses can overcome a mature-smartphone valuation frame.
+  - Why mispriced: The cheap-stock debate emphasizes payout and handset cyclicality, which can understate premium Android mix plus automotive and IoT earnings diversification if management confirms demand and margins.
+  - What market is missing: Qualcomm remains comparatively overlooked versus larger AI-semiconductor peers, so an earnings confirmation of non-handset growth and device-AI content could improve the narrative; repeated Maria Elvira Salazar purchases are a modest positioning tailwind, not the central thesis.
+  - Datable catalyst: Q2 earnings, 2026-07-29 after close; monitor handset revenue, premium Android demand, automotive/IoT growth, gross margin and forward chipset commentary.
+  - Key risk (what makes this wrong): Device volumes can disappoint, the perceived valuation discount may reflect structural handset maturity, or non-handset growth may be too small to offset weak licensing/chipset trends.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/why-cheap-qcom-stock-fails-084604262.html; https://finance.yahoo.com/markets/stocks/articles/heres-why-qualcomm-still-overlooked-173500749.html; https://seekingalpha.com/news/4618059-earnings-week-ahead-aapl-msft-amzn-meta-xom-pypl-cvx-f-ko-abbv-v-qcom-ba-mo-sofi-and-more?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+Earnings prep (held positions reporting within 5 trading days):
+- **V** reports 2026-07-28 after close:
+  - Bull: rev $10.6B (+12%), EPS $3.40, key driver: cross-border volume and processed-transaction growth above expectations with stable incentives.
+  - Base: rev $10.3B (+9%), EPS $3.23, key driver: resilient payment volumes, steady cross-border mix and unchanged operating-expense discipline.
+  - Bear: rev $9.9B (+5%), EPS $3.05, key driver: softer cross-border and consumer-spend trends, higher incentives or cautious revenue guidance.
+  - Action: hold full current position; it is modestly sized and has a David J. Taylor purchase as secondary support, but do not add before this binary report or the Jul 29 FOMC decision.
+## 2026-07-27
+### Execute
+Live open-window check: equity $54,535.84, cash $33,298.18, buying power $192,658.18, and nine positions. No buys were submitted. The only Pre-market candidates—MSFT, META and QCOM—report after the Jul 29 close, inside the strategy’s five-trading-day earnings avoidance window; their entries were not approved as explicit binary earnings trades. No top-ups were proposed. Portfolio.md was refreshed from the live Alpaca book.
+## 2026-07-27
+### Midday
+Risk scan completed at 17:00 UTC. No holdings were down 7% or more versus average cost, so no stop-loss liquidations were required. No holdings were up 15% or more versus average cost, so no trailing stops were tightened. Portfolio remains unchanged.
+## 2026-07-27
+### Close
+Day P/L: +$24.82 (+0.05%) versus the execute-time equity of $54,530.16. Top winner: JPM (+$23.45 in market-value change); top loser: HD (-$13.20). Watch whether financials’ relative strength (JPM/BLK) persists tomorrow while HD and UNH’s late-session weakness stabilizes. vs SPY since inception: +5.16 pts
+## 2026-07-28
+### Pre-market
+Macro context: FOMC Jul 28-29 (decision Jul 29, 14:00 ET) is within 7 days; it is most relevant to existing JPM, BLK, HD and AGG exposure, so do not add rate-sensitive exposure before the decision. No CPI or jobs report falls within the window. Risk backdrop is risk_on (VIX 18.6, breadth 58%, 10Y-2Y +0.36). Note: `web_search` is not exposed in this environment; sources below are the available overnight/local-news URLs.
+
+- **UPS** (~$1,250): Q2 results released Jul 28 beat expectations and raised FY26 guidance, providing a defined post-print test of whether stronger package volume and pricing can sustain a turnaround.
+  - Why mispriced: A legacy-volume/structural-margin narrative can lag the reported return to growth across major segments and the 11% revenue-per-piece improvement.
+  - What market is missing: Higher daily package volume, yield and raised guidance together would make the improvement broader than a one-quarter cost-control beat; a disclosed Dan Newhouse sale is a contrary, non-core signal.
+  - Datable catalyst: Q2 earnings call and updated FY26 outlook, 2026-07-28; monitor daily package volume, revenue per piece, segment margins and the durability of raised guidance.
+  - Key risk (what makes this wrong): Guidance may prove conservative only because of temporary price/mix benefits, while weak macro demand, labor costs or a soft international result could reverse the apparent recovery.
+  - Sources: https://www.cnbc.com/2026/07/28/ups-ups-q2-2026-earnings.html; https://seekingalpha.com/news/4619160-earnings-snapshot-united-parcel-service-beats-q2-expectations-on-stronger-daily-package-volume-raises-full-year-fy26-guidance?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://seekingalpha.com/news/4619214-ups-in-charts-revenue-per-piece-jumps-11-as-all-major-segments-return-to-growth?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **KO** (~$1,250): Coca-Cola reported Jul 28 Q2 non-GAAP EPS of $0.97, $0.04 above estimates, and $13.4B of revenue, $230M above estimates, creating a near-term checkpoint on whether consumer demand and price/mix support the outlook.
+  - Why mispriced: Pre-report attention centered on consumer-spending uncertainty, which can understate the resilience implied by simultaneous earnings and revenue outperformance.
+  - What market is missing: A beat on both top and bottom line could indicate that brand pricing, international mix and the bottling system are offsetting consumer pressure better than a broad staples slowdown assumes; there is no disclosed-positioning tailwind in the local signal feed.
+  - Datable catalyst: Q2 earnings call and forward outlook, 2026-07-28; monitor unit cases, price/mix, international volume, gross margin and full-year organic-revenue guidance.
+  - Key risk (what makes this wrong): The beat may be driven by nonrecurring mix or FX, while volume softens, price elasticity worsens or management lowers organic-growth expectations.
+  - Sources: https://seekingalpha.com/news/4619232-coca-cola-non-gaap-eps-of-0_97-beats-by-0_04-revenue-of-13_4b-beats-by-230m?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://www.cnbc.com/2026/07/28/coca-cola-ko-q2-2026-earnings.html; https://seekingalpha.com/news/4618757-coca-cola-q2-preview-consumer-spending-trend-under-spotlight?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+Earnings prep (held positions reporting within 5 trading days):
+- **V** reports 2026-07-28 after close:
+  - Bull: rev $10.6B (+12%), EPS $3.40, key driver: cross-border volume and processed-transaction growth above expectations with stable incentives.
+  - Base: rev $10.3B (+9%), EPS $3.23, key driver: resilient payment volumes, steady cross-border mix and unchanged operating-expense discipline.
+  - Bear: rev $9.9B (+5%), EPS $3.05, key driver: softer cross-border volumes and consumer-spend trends, higher incentives or cautious revenue guidance.
+  - Action: hold full current position through the report; the position is modest, is profitable, and the core operational read-through is consumer spending/cross-border activity. The David J. Taylor purchase is only secondary support; do not add before the binary print or Jul 29 FOMC decision.
+## 2026-07-28
+### Execute
+Live open-window check: equity $54,778.49, cash $33,298.18, buying power $193,337.60, and nine positions. No buys were completed. UPS ($1,250) and KO ($1,250) were each rejected by the handler’s earnings blackout because both report on 2026-07-28; no retry was made. The current book was refreshed from the live Alpaca account. V remains held into its after-close report; no top-up was proposed.
+## 2026-07-28
+### Midday
+Risk scan completed at 17:00 UTC. No positions were down 7% or more versus average cost, so no stop-loss liquidations were required. No positions were up 15% or more versus average cost, so no trailing stops were tightened. No fresh positions opened.
+## 2026-07-28
+### Close
+Day P/L: +$8.50 (+0.02%) versus the execute-time equity snapshot ($54,896.73 to $54,905.23). Top winner: JPM, +$8.78 in market value; top loser: V, -$15.58. Watch tomorrow: whether the modest late-session weakness in V and COST extends despite the risk-on backdrop, while JPM sustains its relative strength. vs SPY since inception: +5.7 pts.
+## 2026-07-29
+### Pre-market
+Macro context: FOMC Jul 28-29 concludes today; the rate decision is due 14:00 ET (press conference 14:30 ET) and is most relevant to held JPM, BLK, HD and AGG. No CPI or jobs release falls within the next seven days. Pre-positioning: do not add rate-sensitive exposure before the decision. Risk backdrop remains risk_on (VIX 18.7, breadth 60%, 10Y-2Y +0.34). `web_search` is not exposed in the available tool namespace, so the URLs below are the available overnight/local-news sources rather than web-search results.
+
+- **MSFT** (~$1,500): Microsoft reports Q2 after today’s close, providing the clearest near-term test of whether Azure/enterprise-AI monetization justifies its elevated AI-capex program.
+  - Why mispriced: Current coverage emphasizes the size of the AI investment and options imply a roughly $190B market-cap swing, potentially overweighting capex while underweighting Azure consumption and commercial-commitment conversion.
+  - What market is missing: A sustained enterprise-AI workload ramp can produce revenue and RPO evidence before free-cash-flow conversion fully catches up; disclosed Moskowitz and Cisneros purchases are modest, non-core confirmation.
+  - Datable catalyst: Q2 earnings, 2026-07-29 after close; watch Azure growth, commercial RPO, stated AI contribution, capex and free-cash-flow outlook.
+  - Key risk (what makes this wrong): Azure growth or bookings could decelerate while capex accelerates, confirming that AI spend is dilutive to near-term returns and driving a valuation reset.
+  - Sources: https://finance.yahoo.com/markets/options/articles/microsoft-set-190-billion-market-100417288.html; https://www.marketwatch.com/story/microsoft-is-making-a-190-billion-ai-gamble-and-investors-will-soon-see-if-its-paying-off-b53bd89a?mod=mw_rss_topstories; https://seekingalpha.com/news/4619614-amazon-google-microsofts-extreme-ai-capex-plans-still-equate-to-strong-returns-ms?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **META** (~$1,250): Meta reports Q2 after today’s close following a record losing streak, creating a defined test of whether AI-led ad engagement can support infrastructure spending better than the market expects.
+  - Why mispriced: The recent selloff and nearly 7% options-implied post-report move frame the stock mainly as an AI-capex risk despite its distinct, cash-generative advertising engine.
+  - What market is missing: Ad impressions, pricing and Reels/AI engagement can show whether investment is self-funded through improving advertiser performance; the disclosed Moskowitz buy and Crenshaw sale are offsetting and therefore not thesis drivers.
+  - Datable catalyst: Q2 earnings, 2026-07-29 after close; watch ad impressions and price, engagement, operating margin, 2026 capex guidance and the economics of the announced $14B Texas data-center venture with BlackRock.
+  - Key risk (what makes this wrong): Higher spending, weaker ad pricing or engagement, or a cautious outlook would validate the free-cash-flow concern and prolong the multiple de-rating.
+  - Sources: https://seekingalpha.com/news/4620060-meta-slides-into-earnings-after-longest-losing-streak-on-record?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://seekingalpha.com/news/4619390-meta-earnings-setup-options-market-prices-in-nearly-7-stock-swing-post-q2?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://finance.yahoo.com/technology/ai/articles/meta-blackrock-form-14-billion-163700538.html
+
+- **QCOM** (~$1,250): Qualcomm’s Q2 report after today’s close will test whether non-handset diversification and premium Android content can overcome the mature-smartphone valuation frame after its reported 36% pullback.
+  - Why mispriced: The value debate remains centered on handset cyclicality, which can understate the earnings mix from automotive and IoT if management confirms growth and protects margins.
+  - What market is missing: Positive diversification commentary and device-AI content could re-rate an overlooked semiconductor franchise relative to larger AI peers; Salazar purchase disclosures are secondary, not fundamental evidence.
+  - Datable catalyst: Q2 earnings, 2026-07-29 after close; watch handset revenue, premium Android demand, automotive and IoT growth, gross margin and forward chipset commentary.
+  - Key risk (what makes this wrong): Device volumes or licensing trends may weaken enough that automotive/IoT remain too small to offset handset pressure, leaving the apparent valuation discount justified.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/qualcomm-qcom-diversifying-beyond-handsets-144334923.html; https://finance.yahoo.com/markets/stocks/articles/qualcomm-36-pullback-creates-buying-183358559.html; https://finance.yahoo.com/markets/stocks/articles/why-cheap-qcom-stock-fails-084604262.html
+
+Earnings prep: no held position appears in the next-seven-day earnings feed. V reported after the Jul 28 close and therefore is not an upcoming-report decision; no new earnings scenario is required this morning.
+## 2026-07-29
+### Execute
+Live open-window check: equity $54,735.22, cash $33,298.18, buying power $193,216.42, and nine open positions. No buys were submitted. MSFT, META and QCOM are all scheduled to report after today’s close; although their pre-market notes identify defined catalysts, they were not approved as explicit binary earnings trades, so the five-trading-day earnings avoidance rule governs. No top-ups were proposed. Portfolio.md was refreshed from the live Alpaca book.
+## 2026-07-29
+### Midday
+Live midday risk scan completed. No holding was down 7% or more from average cost, so the stop-loss rule required no liquidation. No holding was up 15% or more from average cost, so no 7% trailing stop was tightened. No fresh positions were opened.
+## 2026-07-29
+### Close
+Day P/L: -$186.39 (-0.34%) versus the execute-time equity of $54,834.08. Top winner: AGG (-$2.38 on the day; no position finished positive); top loser: JPM (-$37.72). Watch whether today’s broad, modest mark-to-market weakness extends into tomorrow despite the risk-on backdrop, particularly financials and consumer exposures. vs SPY since inception: +6.7 pts
+## 2026-07-30
+### Pre-market
+Macro context: no binary macro this week. The Jul 28-29 FOMC has concluded; the next scheduled jobs report is Aug 7, outside the next-seven-day window. Risk backdrop is risk_on (VIX 18.2, breadth 55%, 10Y-2Y +0.35). `web_search` is not exposed in the available tool namespace, so sources below are the available overnight/local-news URLs.
+
+- **MSFT** (~$1,500): Microsoft’s reported Q2 result has driven an approximately 8-9% pre-market rally, moving the thesis from an AI-capex concern to a test of whether Azure/AI demand can sustain the higher valuation.
+  - Why mispriced: The pre-report debate stressed capex and the scale of the option-implied market-cap move, while the immediate response suggests reported cloud/AI evidence was stronger than that cautious framing.
+  - What market is missing: More than $130B of data-center leases points to unusually visible infrastructure capacity for AI demand, but the investable variant is that revenue and commercial commitments can scale ahead of the eventual free-cash-flow burden.
+  - Datable catalyst: Post-earnings call digestion and analyst estimate/price-target revisions, beginning 2026-07-30 and continuing through the week of 2026-08-03; monitor Azure growth, commercial RPO, capex and free-cash-flow commentary.
+  - Key risk (what makes this wrong): The sharp post-print rally may already discount the earnings evidence, while massive leased capacity can become an earnings drag if utilization or AI monetization fails to match investment.
+  - Sources: https://www.cnbc.com/2026/07/30/microsoft-msft-meta-stock-today-earnings.html; https://seekingalpha.com/news/4621332-microsofts-9-rally-puts-msft-heavy-etfs-in-the-spotlight?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://seekingalpha.com/news/4621242-microsoft-secures-130b-in-data-center-leases-to-power-ai-growth?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **META** (~$1,250): Meta is down nearly 9% after its Q2 release, creating a defined post-report opportunity only if advertising durability can be separated from investor concern about the company’s AI-capacity spending.
+  - Why mispriced: The initial selloff appears to price the company chiefly as an open-ended infrastructure spender, potentially underweighting the cash generation and engagement/productivity improvements of its advertising platform.
+  - What market is missing: The key variant is that management’s choice to retain rather than sell scarce AI capacity can support internal ad ranking, engagement and future monetization; this requires proof in subsequent engagement, pricing and margin commentary, while politician signals are mixed rather than supportive.
+  - Datable catalyst: Post-earnings call digestion and analyst revisions, beginning 2026-07-30 and continuing through the week of 2026-08-03; monitor ad impressions, price per ad, operating-margin outlook, 2026 capex and any capacity monetization detail.
+  - Key risk (what makes this wrong): The decline may correctly reflect structurally higher capex and weaker free-cash-flow conversion, or advertising metrics/guidance may deteriorate enough to eliminate the self-funded-investment argument.
+  - Sources: https://www.cnbc.com/2026/07/30/microsoft-msft-meta-stock-today-earnings.html; https://www.cnbc.com/2026/07/29/zuckerberg-metas-ai-capacity-dilemma-what-to-sell-vs-what-to-keep.html; https://www.cnbc.com/2026/07/29/the-market-is-overreacting-to-metas-earnings-heres-our-plan-.html
+
+- **AMD** (~$1,250): AMD’s Aug 4 Q2 report is a near-term test of whether its AI-chip/data-center expansion can justify a stock already up roughly 100% this year despite a broader AI-trade pullback.
+  - Why mispriced: Bullish long-duration forecasts can underweight the valuation and execution risk after the large run, while the market’s recent reaction to peer memory commentary may indiscriminately discount AMD’s company-specific data-center trajectory.
+  - What market is missing: The Core Scientific arrangement for up to 2.5GW of AI-chip deployment is a concrete demand-development data point; a credible MI-series ramp and data-center guide could distinguish AMD from the sector-wide memory concern.
+  - Datable catalyst: Q2 earnings, 2026-08-04 after close; monitor data-center revenue, AI GPU supply/ramp, gross margin, customer deployment commentary and forward guidance.
+  - Key risk (what makes this wrong): AI revenue or margin guidance can fail to validate the elevated share-price run, and the memory/AI-sector unwind could dominate even a respectable quarter.
+  - Sources: https://finance.yahoo.com/technology/ai/articles/why-amd-amd-core-scientific-163703591.html; https://finance.yahoo.com/markets/article/nvidia-micron-amd-sink-as-sk-hynix-results-fail-to-impress-ai-trade-unwinds-130352334.html; https://finance.yahoo.com/markets/stocks/articles/intel-stock-124-amd-100-172839031.html
+
+Earnings prep: no held position appears in the next-seven-day earnings feed; therefore no held-position bull/base/bear scenario is required. The earnings feed contains duplicate entries, but none match AGG, BLK, COST, GE, HD, JPM, PEP, UNH or V.
+## 2026-07-30
+### Execute
+Live open-window check: equity $54,511.81, cash $33,298.18, buying power $192,590.88, with nine positions. No buys were submitted. MSFT and META are post-earnings moves, but the notes identify unresolved valuation/capex digestion rather than a sufficiently differentiated, approved entry; chasing MSFT’s 8–9% pre-market rally and buying META amid unresolved free-cash-flow risk were both declined. AMD was skipped because it reports Aug. 4, within the five-trading-day earnings blackout. Portfolio.md was refreshed from the live Alpaca book.
+## 2026-07-30
+### Midday
+Risk scan completed at 17:00 UTC. No position was down 7% or more versus average cost, so no stop-loss exits were required. No position was up 15% or more versus average cost, so no trailing stops were tightened. No fresh positions were opened.
+## 2026-07-30
+### Close
+Day P/L: +$9.78 (+0.02%) versus the execute-time equity snapshot of $54,594.60. Top winner: V, +$20.14 on the closing mark; top loser: UNH, -$22.56. Watch UNH for follow-through weakness tomorrow after it accounted for the day’s largest position-level decline. vs SPY since inception: +5.0 pts
+## 2026-07-31
+### Pre-market
+Macro context: U.S. jobs report is due 2026-08-07 at 08:30 ET, within seven days; avoid adding broad cyclical/rate-sensitive risk solely ahead of the labor-data binary. The supplied tool environment has no `web_search` endpoint, so the sources below are the available overnight scraped-news URLs. Regime is neutral (VIX 20.7, breadth 54%, 10Y-2Y +0.45).
+
+- **XOM** (~$1,250): Exxon’s Jul. 31 Q2 release produced $116B revenue above estimates but an EPS miss, while oil-market conditions tied to the Iran war lifted industry profits; the next test is management’s margin/capital-return explanation and subsequent estimate revisions.
+  - Why mispriced: A headline EPS miss can obscure the scale of revenue growth and a supportive realized-price backdrop, causing the market to underweight whether operating cash flow and capital returns remain durable.
+  - What market is missing: The variant is that elevated crude conditions and Exxon’s integrated/refining mix can preserve cash-generation and dividend/buyback capacity even if quarterly per-share profit falls short of a narrowly framed estimate.
+  - Datable catalyst: Q2 call/outlook digestion on 2026-07-31 and sell-side earnings-estimate revisions during the week of 2026-08-03; monitor upstream production, realized prices, refining/chemical margins, capex, buybacks and dividend coverage.
+  - Key risk (what makes this wrong): The EPS miss may signal weaker production or margin execution, and any easing in the geopolitical oil premium could expose earnings to a rapid commodity-price reset; local politician disclosures are recent sells and are not support.
+  - Sources: https://www.cnbc.com/2026/07/31/exxon-xom-chevron-cvx-q2-earnings.html; https://seekingalpha.com/news/4622455-earnings-snapshot-exxon-mobil-q2-revenue-surges-to-116b-beating-estimates-despite-eps-miss?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://seekingalpha.com/news/4622582-exxon-mobil-declares-1_03-dividend?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **ABBV** (~$1,250): AbbVie’s Jul. 31 earnings event and the newly granted EU clearance of Rinvoq as the first systemic treatment for non-segmental vitiligo create a near-term test of whether immunology-franchise breadth can offset the market’s focus on legacy-product erosion.
+  - Why mispriced: The healthcare debate often emphasizes post-Humira replacement risk, potentially underweighting new-indication expansion and the duration added to Rinvoq’s addressable patient pool.
+  - What market is missing: The variant is that incremental Rinvoq approvals broaden a multi-indication growth platform, making the earnings call’s guidance and immunology-sales detail more important than a single mature-brand trend; recent Gottheimer sell disclosures are contrary and non-core.
+  - Datable catalyst: Q2 earnings call and revised 2026 outlook on 2026-07-31, followed by analyst revisions during the week of 2026-08-03; monitor Skyrizi and Rinvoq sales, Humira erosion, guidance, gross margin and pipeline commentary.
+  - Key risk (what makes this wrong): Payer restrictions, slower uptake in new indications, pricing pressure or faster-than-expected Humira decline could leave growth insufficient to support the valuation despite regulatory progress.
+  - Sources: https://seekingalpha.com/news/4620067-abbvie-wins-eu-clearance-for-rinvoq-as-first-systemic-treatment-for-non-segmental-vitiligo?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://www.marketwatch.com/story/one-of-the-markets-most-durable-growth-sectors-has-been-passed-over-for-ai-says-jpmorgan-b726011c?mod=mw_rss_topstories; https://finance.yahoo.com/markets/stocks/articles/3-major-reasons-investors-buy-170956567.html
+
+- **CAT** (~$1,250): Caterpillar reports Q2 before the Aug. 4 open, providing a defined test of whether reported demand/backlog and pricing can overcome a fresh Baird downgrade and valuation concerns.
+  - Why mispriced: The downgrade and historical-multiple comparison can overweight valuation optics while underweighting evidence that demand has remained resilient despite tariff costs.
+  - What market is missing: The variant is that sustained construction/resource order activity, price realization and backlog conversion could validate earnings power even with tariff friction; there are no local politician or 13F signals to use as confirmation.
+  - Datable catalyst: Q2 earnings on 2026-08-04 before market open; monitor backlog, order rates, dealer inventories, construction-industries and resource-industries revenue, price/cost, tariff effect and full-year guidance.
+  - Key risk (what makes this wrong): A slowing order book, dealer destocking, tariff-related margin compression or weak forward guidance would confirm that the premium multiple embeds an unsustainable cycle; do not enter ahead of the binary report absent an explicit earnings-event decision.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/baird-just-downgraded-caterpillar-stock-174639628.html; https://finance.yahoo.com/markets/stocks/articles/caterpillar-trades-3x-historical-multiple-161312284.html; https://finance.yahoo.com/markets/stocks/articles/caterpillar-cat-shrugs-off-tariff-130130811.html
+
+Earnings prep: no held position appears in the next-seven-day earnings feed; therefore no held-position bull/base/bear scenario is required. The feed contains duplicate records, but none match AGG, BLK, COST, GE, HD, JPM, PEP, UNH or V.
+## 2026-07-31
+### Execute
+Live open-window check: equity $54,561.46, cash $33,298.18, buying power $192,729.90, with nine positions. No buys were submitted. XOM and ABBV both have same-day earnings catalysts and were not approved as explicit binary earnings trades, so the earnings blackout applies. CAT was also skipped because its Aug. 4 report is within the two-day handler blackout and the pre-market note explicitly does not authorize entry ahead of the binary event. Portfolio.md was refreshed from the live Alpaca book.
+## 2026-07-31
+### Midday
+Risk scan completed at 17:00 UTC. No positions were down 7% or more versus average cost, so no stop-loss exits were required. No positions were up 15% or more versus average cost, so no trailing stops were tightened. No fresh positions opened.
+## 2026-07-31
+
+### Close
+Day P/L: -$37.08 (-0.07%) versus the execute-time equity of $54,576.69. Top winner: AGG, +$2.63 in market value since the morning snapshot; top loser: UNH, -$29.39. Watch tomorrow: whether UNH can stabilize after today’s decline, while monitoring whether the modest broad late-day weakness persists. vs SPY since inception: +4.1 pts
+## Weekly review 2026-07-31
+
+### Scorecard / hit-rate inventory
+- **Hard performance anchor (as of 2026-07-31 close):** equity is **$54,534.75** versus $49,655.29 at inception: **+9.83%**, against SPY **+5.45%**, or **+4.38 percentage points alpha**. This is a favorable mark-to-market result, but it is not corroborated by realized-trade quality: 328 closed lots generated **-$234.93** realized P&L, with a **24.7% hit rate** and **0.85 profit factor**. Average win was $16.14 (+0.69%) and average loss -$6.25 (-0.32%), showing that the apparent alpha is principally in remaining holdings rather than the closed-lot process.
+- The visible Jul. 28-31 pre-market pipeline produced **nine research ideas**: MSFT, META, QCOM, AMD, XOM, ABBV and CAT (with MSFT/META revisited after results). **None became buys.** This was intentional: MSFT/META/QCOM/XOM/ABBV had same-day or just-reported earnings and were not authorized as explicit binary event trades; AMD and CAT were inside the earnings blackout; post-report MSFT was not chased after an 8-9% move; META was declined until capex/free-cash-flow uncertainty is resolved. This is sound event-risk restraint, but it also left the book inactive during a volatile reporting week.
+- Current open-book reality: 7 of 9 positions are above average cost (BLK, COST, GE, HD, JPM, UNH, V); AGG and PEP are below. Largest unrealized gain is V +$330.90, followed by HD +$197.40 and JPM +$186.84; AGG is -$59.19. Cash is $33,298.18, so current concentration and liquidity risk are low.
+
+### Thesis versus reality / exits
+- No new trades or forced exits occurred in the visible Jul. 28-31 logs; daily midday scans found no holding down 7% or more. The catalysts researched this week were therefore observations, not P&L-bearing executions.
+- The most recent closed lot was SHW: -$28.01 (-9.37%) and -$212.48 (-9.25%) in the scorecard, both exited under the mandatory midday stop-loss rule. The July trade log confirms the final Jul. 23 exit followed a >7% loss from average cost. The housing/repair-remodel and late-July earnings thesis did not receive favorable price confirmation before risk limits were hit; classify this as a **genuine thesis/timing break**, not a premature discretionary exit, because the stop was rule-mandated and price action deteriorated ahead of the intended catalyst.
+- Other recent exits reinforce the same conclusion: NFLX -$108.50 (-7.19%) on its trailing stop and NKE -$162.05 (-8.12%) on the midday loss rule were adverse catalyst outcomes rather than exits taken to protect small gains. GS +$211.62 (+8.80%) was a profitable trailing-stop realization: the bank/capital-markets thesis paid before the retracement. At portfolio history level, PANW remains the best realized trade (+$693.54, +30.1%), exited through the trailing stop after a sustained advance; that is the desired pattern of letting a correct catalyst compound. PFE is the worst (-$241.67, -9.67%), a mandatory midday stop and evidence that a disclosed-positioning signal cannot substitute for operating validation.
+- Attribution supports that diagnosis: politician-tagged lots made +$397.81 across 10 lots (30% wins), while 318 unattributed lots lost -$632.74 (24.5% wins). The sample is too small to elevate politician signals into a primary rule, but it does support using them only as corroboration to a company-specific catalyst.
+
+### What paid, what did not
+- **Paid / remains working:** held, post-catalyst quality and financial exposures—especially V, HD, JPM and BLK—are carrying unrealized gains. The review cannot assign their unrealized gains to one discrete catalyst from the week, but the active theses have not broken.
+- **Did not pay:** pre-earnings turnaround/cyclical setups without confirmed operating evidence (SHW and NKE) and the PFE recovery setup were stopped. Earnings-adjacent entries should not be treated as ordinary 1-8 week drift trades when the thesis depends on a binary print.
+- **Execution judgment this week:** not chasing MSFT after the sharp post-print move and not entering META/AMD/CAT before unresolved or imminent reporting risk was correct under the strategy's earnings discipline. The opportunity cost is acceptable given the weak realized hit rate.
+
+### One concrete process change proposed
+- **Proposed strategy.md diff (one change):** Add under “Rules you enforce yourself — judgment calls”: **“For a new position whose primary catalyst is earnings, enter only after the report unless the research log contains an explicit bull/base/bear earnings plan and an explicit decision to hold the full position through the binary event. Do not describe an expected earnings date alone as a sufficient swing catalyst.”**
+- Rationale: SHW/NKE/PFE-style outcomes and a 24.7% realized hit rate show that merely having an upcoming report has not created adequate edge. This makes the already-existing earnings discipline operationally unambiguous, while preserving deliberately researched event trades.
+
+### Next-week idea pipeline (watch, do not pre-authorize buys)
+1. **AMD — Aug. 4 after close:** Q2 report; assess data-center revenue, MI-series AI GPU ramp, gross margin and guide. Only consider a post-report entry if company-specific evidence offsets the year-to-date run and sector volatility.
+2. **CAT — Aug. 4 pre-market:** Q2 report; assess backlog, dealer inventories, price/cost and tariff effect. Potential post-report cyclical setup only if orders and guidance validate demand resilience.
+3. **LLY — Aug. 5 pre-market:** Q2 report (EPS estimate $6.71 in the earnings feed); watch volume, supply and pricing commentary alongside pipeline updates. No entry before the print without an explicit binary-event plan.
+4. **UBER — Aug. 5 pre-market:** Q2 report (EPS estimate $0.83); screen post-print for bookings, mobility/delivery profitability and free-cash-flow conversion.
+5. **COP — Aug. 6 pre-market:** Q2 report (EPS estimate $2.96); assess production, realized-price sensitivity, shareholder returns and capital-spending guidance after the XOM/CVX reporting read-through.
+
+### Proposed catalysts.md additions (stock-specific only)
+- 2026-08-04: AMD Q2 earnings, after close — watch data-center/AI GPU ramp, gross margin and guidance. Held: no.
+- 2026-08-04: CAT Q2 earnings, pre-market — watch backlog, dealer inventories, price/cost and tariff commentary. Held: no.
+- 2026-08-05: LLY and UBER Q2 earnings, pre-market — monitor GLP-1 operating metrics/supply for LLY and bookings/profitability for UBER. Held: no.
+- 2026-08-06: COP Q2 earnings, pre-market — production, capital returns and commodity-price sensitivity. Held: no.
+
+### Additional proposed strategy.md edits (plain text; user action required)
+1. Add the explicit post-earnings/default rule stated above.
+2. No other strategy change proposed this week: current 7% loss discipline and 10% trailing-stop framework should remain intact; the review identifies weak selection/entry timing, not insufficient loss control.
+## 2026-08-03
+### Pre-market
+Macro context: U.S. July employment report is due Friday 2026-08-07 at 08:30 ET, within seven days; it is a broad-beta/rates binary particularly relevant to held JPM, HD, BLK and AGG. No FOMC or CPI release falls inside the window. Risk backdrop is risk_on (VIX 17.1, breadth 52%, 10Y-2Y +0.47). `web_search` is not exposed in the available tool namespace; sources below are the available local-news URLs.
+
+- **CAT** (~$1,250): Caterpillar’s Q2 release before the Aug. 4 open is a defined evidence event for whether backlog, dealer demand and pricing can justify a premium valuation after a Baird downgrade.
+  - Why mispriced: Recent coverage focuses on the downgrade and claims of a roughly three-times-historical valuation, which can obscure the possibility that construction/resource demand and pricing are still producing above-cycle earnings power.
+  - What market is missing: The differentiated case is that AI-linked power and infrastructure demand, together with backlog conversion, can keep orders and margins resilient despite tariff costs and conventional-cycle valuation concerns.
+  - Datable catalyst: Q2 earnings and management call on 2026-08-04 before market open; assess backlog, dealer inventories, construction and resource-industry sales, price/cost realization, tariff impact and full-year guidance, followed by estimate revisions during Aug. 4-7.
+  - Key risk (what makes this wrong): Dealer destocking, a lower order book, tariff-driven margin pressure or reduced guidance would validate the valuation concern; no local politician or 13F signal corroborates the thesis.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/caterpillar-remain-important-ai-stock-225700580.html; https://finance.yahoo.com/markets/stocks/articles/baird-just-downgraded-caterpillar-stock-174639628.html; https://finance.yahoo.com/markets/stocks/articles/caterpillar-trades-3x-historical-multiple-161312284.html
+
+- **AMD** (~$1,250): AMD’s Q2 release after the Aug. 4 close will determine whether server-CPU and MI-series data-center execution substantiates the AI growth narrative following a near-100% year-to-date run.
+  - Why mispriced: The pre-report debate is split between long-duration AI optimism and sector-wide valuation anxiety, potentially underweighting a measurable server-CPU/data-center mix improvement if management provides credible ramp and supply detail.
+  - What market is missing: The variant view is that CPU share gains and AI accelerator deployments can generate a company-specific revenue and gross-margin upside that is not captured by a generic AI-trade pullback; recent disclosed Cisneros purchases are a secondary, not decisive, corroboration.
+  - Datable catalyst: Q2 earnings on 2026-08-04 after close (feed EPS estimate $1.35); monitor data-center revenue, server CPU share, MI-series GPU ramp, gross margin, supply constraints and forward guide, then analyst revisions Aug. 5-7.
+  - Key risk (what makes this wrong): Elevated expectations and the large prior share-price advance leave little room for a merely in-line guide, while delayed AI deployments, supply limitations or weak margin outlook could drive a sharp post-print reset.
+  - Sources: https://seekingalpha.com/news/4622681-earnings-week-ahead-pltr-amd-pfe-dis-shop-vtrs-cgc-mcd-roku-abnb-and-more?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://finance.yahoo.com/markets/stocks/articles/server-cpus-could-amd-stock-130002075.html; https://seekingalpha.com/news/4622751-catalyst-watch-jobs-report-spacexs-first-report-amd-and-sk-hynix-ratings?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **LLY** (~$1,250): Eli Lilly’s Q2 report before the Aug. 5 open is a test of whether GLP-1 volume, supply expansion and pricing sustain premium growth after weight-loss-drug stocks weakened into earnings.
+  - Why mispriced: Recent sector weakness and comparisons with Novo can frame Lilly chiefly as a crowded weight-loss trade, potentially underweighting differentiated execution on supply, volume and its broader diabetes franchise.
+  - What market is missing: The variant is that supply availability and prescription demand can produce durable volume-led growth even if price/mix normalizes; the recent politician entries have zero reported dollar amount and are not meaningful confirmation.
+  - Datable catalyst: Q2 earnings on 2026-08-05 before market open (feed EPS estimate $6.71); monitor obesity/diabetes volume, supply capacity, realized pricing, prescription trends, guidance and pipeline updates, then estimate revisions Aug. 5-7.
+  - Key risk (what makes this wrong): Pricing pressure, inadequate supply, slower prescriptions or adverse competitive commentary could show that expectations for GLP-1 earnings durability are too high.
+  - Sources: https://finance.yahoo.com/healthcare/articles/prediction-eli-lilly-worth-2-203700691.html; https://finance.yahoo.com/markets/stocks/articles/eli-lilly-stock-skyrocketed-novo-175000922.html; https://www.investors.com/news/weight-loss-drug-stocks-novo-nordisk-eli-lilly-slump-below-key-levels/?src=A00220&yptr=yahoo
+
+Earnings prep: no held position appears in the next-seven-day earnings feed (AGG, BLK, COST, GE, HD, JPM, PEP, UNH and V); therefore no held-position bull/base/bear scenario is required. The feed is duplicated but consistently shows no held ticker.
+## 2026-08-03
+### Execute
+Live open-window check: equity $54,753.33, cash $33,298.18, buying power $193,267.15, with nine positions. No buys were submitted. CAT reports before the Aug. 4 open, AMD reports after the Aug. 4 close, and LLY reports before the Aug. 5 open; each is inside the handler’s two-day earnings blackout and the pre-market notes frame the reports as evidence events rather than explicitly authorized binary trades. Portfolio.md was refreshed from the live Alpaca book.
+## 2026-08-03
+### Midday
+Midday risk scan completed at 17:00 UTC. No positions were down 7% or more versus average cost, so no stop-loss exits were required. No positions were up 15% or more versus average cost, so no trailing stops were tightened. The closest loss thresholds were AGG (-2.36%) and PEP (-2.42%); the largest gain was V (+12.06%). No fresh positions were opened.
+## 2026-08-03
+### Close
+Day P/L: +$114.24 (+0.21%) versus the execute-time equity snapshot. Top winner: BLK, +$38.64 in market value intraday; top loser: none—AGG was the smallest gain at +$1.00. Watch PEP tomorrow: it remains below cost (-$42.39 unrealized) despite a modest close-to-execute recovery. vs SPY since inception: +2.9 pts
+## 2026-08-04
+### Pre-market
+Macro context: U.S. July employment report is due Friday 2026-08-07 at 08:30 ET, within seven days; it is a rates/broad-beta binary most relevant to held JPM, BLK, HD and AGG, so defer new cyclical exposure that lacks company-specific confirmation. No FOMC or CPI release falls inside the window. Risk backdrop is risk_on (VIX 16.0, breadth 53%, 10Y-2Y +0.47). `web_search` is not available in this tool environment, so the cited URLs are the available local scraped-news sources rather than web-search results.
+
+- **AMD** (~$1,250): AMD reports Q2 after the close on 2026-08-04 (feed EPS estimate $1.35), creating a post-report setup if data-center/MI-series execution and guidance substantiate the two-engine growth narrative without a margin disappointment.
+  - Why mispriced: Pre-report coverage explicitly flags sky-high expectations, which can cause the market to frame the outcome as only an AI multiple-risk event rather than distinguish measurable server-CPU share gains and accelerator-ramp evidence.
+  - What market is missing: The variant view is that simultaneous server-CPU and AI-GPU growth, if accompanied by credible supply and gross-margin commentary, can drive upward estimate revisions even after the large prior advance; repeated disclosed $8,000 Cisneros purchases are merely secondary corroboration.
+  - Datable catalyst: Q2 earnings after market close on 2026-08-04, then management call and sell-side estimate revisions on 2026-08-05 through 2026-08-07; monitor data-center revenue, MI-series ramp, server CPU share, gross margin, supply constraints and forward guidance.
+  - Key risk (what makes this wrong): A merely in-line guide, delayed accelerator deployments, competitive pressure or gross-margin dilution would validate the expectation-risk thesis and can create a sharp post-print reset; do not initiate before the binary report absent an explicit earnings-event decision.
+  - Sources: https://seekingalpha.com/news/4623812-amd-q2-2026-earnings-preview?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://www.marketwatch.com/story/amd-has-two-big-engines-roaring-as-it-heads-into-earnings-28b20033?mod=mw_rss_topstories; https://finance.yahoo.com/markets/stocks/articles/stanley-druckenmiller-holds-taiwan-semiconductor-100500337.html
+
+- **LLY** (~$1,250): Eli Lilly reports Q2 before the 2026-08-05 open (feed EPS estimate $6.71), making obesity/diabetes volumes, supply availability and realized pricing the near-term evidence test for durable GLP-1 growth.
+  - Why mispriced: Recent coverage treats Lilly principally as a key earnings watch and compares it with other healthcare choices, which can underweight the operational distinction between volume-led demand supported by supply expansion and price-led growth.
+  - What market is missing: The variant view is that improving supply and prescription conversion can sustain revenue and earnings revisions even if realized price/mix normalizes; the local politician entries report zero dollar amounts and provide no meaningful signal confirmation.
+  - Datable catalyst: Q2 earnings before market open on 2026-08-05, followed by management commentary and estimate revisions during 2026-08-05 through 2026-08-07; monitor obesity/diabetes revenue, prescription and supply trends, realized pricing, full-year guidance and pipeline updates.
+  - Key risk (what makes this wrong): Supply bottlenecks, weaker prescription growth, payer/pricing pressure or adverse competitive commentary could show that premium GLP-1 earnings expectations are too high; do not enter ahead of the binary report absent an explicit earnings-event decision.
+  - Sources: https://www.investors.com/research/how-to-find-the-best-stocks-to-buy/eli-lilly-twilio-hinge-health-billiontoone-lead-stocks-to-watch-with-earnings-due/?src=A00220&yptr=yahoo; https://seekingalpha.com/news/4623388-4-stocks-to-watch-on-monday-mar-lly-tsn-and-pton?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://www.barrons.com/articles/jobs-report-palantir-amd-spacex-eli-lilly-stocks-2348e94e?siteid=yhoof2&yptr=yahoo
+
+Earnings prep: no held position appears in the next-seven-day earnings feed (AGG, BLK, COST, GE, HD, JPM, PEP, UNH and V); therefore no held-position bull/base/bear scenario is required. The feed contains duplicates but no held ticker.
+## 2026-08-04
+### Execute
+Live open-window check: equity $54,738.74, cash $33,298.18, buying power $193,226.30, with nine existing positions. No buys were submitted. AMD reports after today’s close and LLY reports before tomorrow’s open; both pre-market entries explicitly say not to initiate ahead of the binary report absent an earnings-event decision, and each is within the handler’s two-day earnings blackout. Portfolio.md was refreshed from the live Alpaca book.
+## 2026-08-04
+### Midday
+Risk scan completed at 17:00 UTC. No positions were down 7% or more versus average cost, so no stop-loss liquidations were required. No positions were up 15% or more versus average cost, so no trailing stops were tightened to 7%. No fresh positions were opened.
+## 2026-08-04
+### Close
+Day P/L: -$29.36 (-0.05%) versus the execute-time equity snapshot. Top winner: COST, +$11.28 on the day; top loser: JPM, -$26.24. Watch JPM’s relative weakness into tomorrow, particularly whether the decline persists despite the risk-on backdrop. vs SPY since inception: +1.27 pts
+## 2026-08-05
+### Pre-market
+Macro context: U.S. July employment report is due Friday 2026-08-07 at 08:30 ET, within seven days; it is a broad-beta/rates binary most relevant to held JPM, BLK, HD and AGG. No FOMC or CPI release falls inside the window. Risk backdrop is risk_on (VIX 15.9, breadth 65%, 10Y-2Y +0.45). `web_search` is not exposed in the available tool namespace; URLs below are the available current local-news sources.
+
+- **AMD** (~$1,250): AMD beat Q2 expectations and reported data-center revenue more than doubling year over year, but an approximately 8% pre-market decline on 2026-08-05 creates a post-earnings evidence setup rather than a pre-report AI-momentum trade.
+  - Why mispriced: The immediate selloff indicates investors wanted a larger AI payoff despite 50% company revenue growth and more than doubled data-center sales, potentially discounting operating evidence together with the disappointment.
+  - What market is missing: The variant view is that sustained server-CPU share gains and the MI-series ramp can convert the reported data-center growth into upward estimates once management’s detailed guide and analyst revisions are digested, while the price response has reset near-term expectations.
+  - Datable catalyst: Management call follow-through and sell-side estimate/price-target revisions during 2026-08-05 through 2026-08-07, with the U.S. jobs report on 2026-08-07 as the near-term semiconductor-beta risk event.
+  - Key risk (what makes this wrong): Investors may be correctly signaling that AI revenue quality, accelerator ramp timing, margins or forward guidance did not clear elevated expectations; a weak broader tape after payrolls could extend the de-rating.
+  - Sources: https://www.cnbc.com/2026/08/05/amd-stock-today-earnings-q2.html; https://www.cnbc.com/2026/08/04/amd-earnings-report-q2-2026.html; https://seekingalpha.com/news/4625430-amd-in-charts-data-center-revenue-more-than-doubles-yy-gaming-revenue-breaks-yy-streak?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **LLY** (~$1,250): Eli Lilly topped Q2 estimates and raised outlook as Zepbound and Mounjaro sales surged, supplying a concrete post-print test of whether GLP-1 volume/supply can support further estimate revisions despite Novo-sector skepticism.
+  - Why mispriced: The obesity-drug group has been framed through Novo Nordisk’s guidance disappointment, which may overgeneralize category pricing and competitive concerns to Lilly despite its reported beat, raised outlook and product-level sales momentum.
+  - What market is missing: The variant view is that Lilly’s supply expansion and prescription conversion can preserve volume-led growth and differentiate its earnings path from a generic GLP-1 valuation debate.
+  - Datable catalyst: Management commentary and analyst estimate revisions from 2026-08-05 through 2026-08-07, followed by the July payroll release on 2026-08-07; monitor Zepbound/Mounjaro growth, supply capacity, realized pricing and full-year guide interpretation.
+  - Key risk (what makes this wrong): Payer/pricing pressure, supply constraints, competition or a market conclusion that the outlook increase is already reflected in valuation could negate the operating beat; disclosed politician buys have $0 reported amounts and are not corroboration.
+  - Sources: https://www.cnbc.com/2026/08/05/eli-lilly-lly-earnings-q2-2026.html; https://www.cnbc.com/2026/08/05/novo-nordisk-stock-guidance-earnings-wegovy-ozempic-eli-lilly.html; https://finance.yahoo.com/healthcare/articles/eli-lilly-lly-still-undisputed-151506170.html
+
+Earnings prep: no held position appears in the next-seven-day earnings feed (AGG, BLK, COST, GE, HD, JPM, PEP, UNH and V); therefore no held-position bull/base/bear scenario is required. The earnings feed is duplicated but consistently contains no held ticker.
+## 2026-08-05
+### Execute
+Live open-window check: equity $54,903.17, cash $33,298.18, buying power $193,686.69, with nine existing positions. Submitted a new AMD buy for $1,250 (2.59 shares estimated at $483.045); the post-Q2 selloff despite 50% revenue growth and more-than-doubled data-center revenue fits the documented post-report revision catalyst, with payroll-sensitive semiconductor beta as the key risk. LLY was skipped because the handler rejected the order under the two-day earnings blackout (reports today). Portfolio snapshot was refreshed after orders; the submitted AMD order had not yet appeared as a filled position in the live book.
+## 2026-08-05
+### Midday
+Midday risk scan completed at 17:00 UTC. No position was down 7% or more from average cost, so no stop-loss liquidations were required. HD was up approximately 15.1% from average cost and its trailing stop was tightened to 7% to protect gains. BLK, GE, JPM, and V were positive but below the 15% tightening threshold; all other holdings were within the loss limit.
+## 2026-08-05
+### Close
+Day P/L: -$7.74 (-0.01%) versus the execute-time equity snapshot. Top winner: BLK, +$13.16 in market value into the close. Top loser: AMD, -$17.69 in market value; watch whether its late-session weakness persists tomorrow versus the broader risk-on tape. vs SPY since inception: +0.7 pts.
+## 2026-08-06
+### Pre-market
+Macro context: U.S. July employment report is due Friday 2026-08-07 at 08:30 ET, within seven days; it is a broad-beta and rates binary most relevant to held JPM, BLK, HD and AGG. No FOMC or CPI release falls inside the window. Web-search is not exposed in this tool environment; sources below are current local scraped-news URLs.
+
+- **AMD** (~$1,250 existing position): The post-Q2 selloff following doubled data-center revenue to $6.7 billion is a defined revision-cycle setup as investors evaluate whether the cost of AI growth and margins outweigh server-CPU and accelerator execution.
+  - Why mispriced: The roughly 9% post-earnings drop indicates the market is discounting the quality and cost of growth more heavily than the reported data-center scale-up, despite broad Wall Street buy support.
+  - What market is missing: The variant view is that server-CPU share gains plus the MI-series ramp can support upward revenue estimates after the initial disappointment, provided management's margin and supply commentary holds up through analyst revisions.
+  - Datable catalyst: Sell-side earnings-model and price-target revisions through 2026-08-07, followed by semiconductor-beta response to the July payroll report at 08:30 ET on 2026-08-07.
+  - Key risk (what makes this wrong): The selloff may correctly reflect lower-margin AI revenue, delayed accelerator deployments or inadequate forward guidance; a payroll-driven risk-off move could deepen the de-rating. Repeated $8,000 Cisneros disclosures are only secondary corroboration.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/amds-data-center-business-doubled-134100020.html; https://finance.yahoo.com/markets/stocks/articles/41-buy-ratings-no-sells-173020404.html; https://seekingalpha.com/news/4625727-amd-slips-after-earnings-these-etfs-hold-the-biggest-stakes?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **LLY** (~$1,250): Lilly's Q2 beat-and-raise, propelled by surging Mounjaro and Zepbound demand, creates a post-report estimate-revision catalyst and a company-specific test of its widening lead over Novo in GLP-1s.
+  - Why mispriced: The market can still frame obesity therapeutics as a single group exposed to Novo's setbacks and pricing worries, underweighting Lilly's reported demand, revenue-outlook increase and differentiated execution.
+  - What market is missing: The variant view is that supply expansion and prescription conversion can preserve volume-led growth and drive further revisions even if realized price/mix moderates.
+  - Datable catalyst: Management follow-up and analyst estimate/price-target revisions through 2026-08-07, with additional evidence from ensuing prescription and supply commentary during August 2026.
+  - Key risk (what makes this wrong): Payer pressure, supply limits, competitive oral-GLP-1 progress or the conclusion that the raised outlook is fully reflected in valuation would negate the revision thesis; local politician disclosures list $0 amounts and are not confirmation.
+  - Sources: https://www.cnbc.com/2026/08/05/were-increasing-our-eli-lilly-price-target-after-another-beat-and-raise-quarter.html; https://finance.yahoo.com/healthcare/articles/eli-lilly-raises-annual-revenue-105218805.html; https://seekingalpha.com/news/4626570-lilly-outperforms-novo-oral-glp-1-market?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+Earnings prep: no held position appears in the next-seven-day earnings feed (AGG, AMD, BLK, COST, GE, HD, JPM, PEP, UNH and V), so no held-position bull/base/bear scenario is required. The feed lists COP (2026-08-06), BRK.B (2026-08-07) and CSCO (2026-08-12), with duplicates, but none is held.
+## 2026-08-06
+### Execute
+Live open-window account check: equity $54,994.59, cash $32,029.91, buying power $192,420.75, with ten existing positions. Submitted a new LLY buy for $1,250 (1.05 shares estimated at $1,191.46) using the documented post-Q2 beat-and-raise estimate-revision thesis; the order was still submitted/not visible as a position in the post-order live-book refresh. AMD was skipped as a new order because it is already held and the current research supplies no new top-up sizing decision; its post-report revision thesis remains under observation into payrolls on Aug. 7. The portfolio snapshot was refreshed from the post-order live book (equity $54,988.13; cash $32,029.91; buying power $191,142.65).
+## 2026-08-06
+### Midday
+Risk scan completed at 17:00 UTC. No positions were down 7% or more versus average cost, so no stop-loss liquidations were required. No positions were up 15% or more versus average cost, so no trailing stops were tightened. No fresh positions opened.
+## 2026-08-06
+### Close
+Day P/L: +$30.41 (+0.06%) versus the execute-time equity snapshot of $54,735.01; top winner: V (+$22.28 in market value since that snapshot); top loser: AMD (-$18.18). Watch AMD’s follow-through tomorrow after its late-session weakness, while keeping an eye on whether broader risk-on breadth supports the portfolio. vs SPY since inception: +1.45 pts.
+## 2026-08-07
+### Pre-market
+Macro context: U.S. July employment report is due today, 2026-08-07 at 08:30 ET; it is a broad-beta/rates binary most relevant to held JPM, BLK, HD, AMD and AGG. No FOMC decision falls within the next seven days. Web search is not exposed in this tool environment, so the URLs below are the available current local-news sources rather than web-search results.
+
+- **AMD** (~$1,250 existing position): AMD's Aug. 6 acquisition of Taalas adds a datable integration and AI-inference-product validation leg to the post-Q2 data-center revision thesis after the shares' earnings reset.
+  - Why mispriced: The post-report selloff has concentrated attention on near-term AI margin and guidance concerns, potentially assigning little value to a targeted capability that hardwires models into silicon and can broaden AMD's inference proposition.
+  - What market is missing: The variant view is that server-CPU share gains, the MI-series ramp and Taalas's model-specific inference technology can improve the strategic credibility of AMD's AI stack as analysts update post-earnings models.
+  - Datable catalyst: Post-Q2 sell-side estimate and price-target revisions plus acquisition/integration commentary through the week of 2026-08-10; subsequent evidence comes at AMD's next quarterly report in late October 2026.
+  - Key risk (what makes this wrong): Taalas may be immaterial or difficult to integrate, while lower-margin AI revenue, delayed accelerator deployments or a payroll-driven semiconductor selloff could overwhelm the strategic benefit; the repeated $8,000 Cisneros purchases are secondary only.
+  - Sources: https://www.cnbc.com/2026/08/06/amd-buys-taalas-startup-that-hardwires-ai-models-into-its-silicon.html; https://finance.yahoo.com/markets/stocks/articles/amd-data-center-business-doubled-160059317.html; https://finance.yahoo.com/markets/stocks/articles/41-buy-ratings-no-sells-173020404.html
+
+- **CSCO** (~$1,250): Cisco's Q4 earnings on 2026-08-12 offer a defined test of whether its AI-networking demand and order trajectory can validate the stock's strong year-to-date advance.
+  - Why mispriced: Recent coverage emphasizes the large share-price gain and generic analyst price forecasts, which can leave the market prone to underweight a demonstrable improvement in AI infrastructure orders, backlog conversion or forward guide.
+  - What market is missing: The variant view is that enterprise-networking refresh demand and AI-cluster connectivity can support a better mix and outlook than a mature networking narrative implies; the disclosed $8,000 Salazar purchase is modest, secondary corroboration.
+  - Datable catalyst: Fiscal Q4 earnings expected 2026-08-12 after market close (feed EPS estimate $0.99); monitor AI/networking orders, product revenue, security growth, gross margin, backlog and fiscal-2027 guidance.
+  - Key risk (what makes this wrong): A weaker enterprise spending environment, AI demand failing to offset legacy networking softness, or a cautious guide after the YTD run would make the valuation and momentum concerns decisive.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/dear-cisco-stock-fans-earnings-195723250.html; https://finance.yahoo.com/markets/stocks/articles/wall-street-analysts-predicting-cisco-080831905.html; https://finance.yahoo.com/markets/stocks/articles/prediction-50-ytd-cisco-end-143022057.html
+
+- **AMAT** (~$1,250): Applied Materials' fiscal Q3 release after the close on 2026-08-13 is a datable semiconductor-capex test following a sharp rebound and Citi's addition of the stock to a 90-day catalyst watch.
+  - Why mispriced: Attention to the one-day rebound and the stock remaining materially below its high can obscure whether foundry/logic and AI-driven wafer-fab-equipment spending is producing a sustained orders and margin inflection.
+  - What market is missing: The variant view is that AI-related leading-edge capacity demand and service revenue resilience can support stronger bookings and guidance than a generic cyclical-WFE framing assumes; repeated $8,000 Moskowitz disclosures are only supplemental evidence.
+  - Datable catalyst: Fiscal Q3 earnings on 2026-08-13 after market close (feed EPS estimate $3.36); monitor orders, foundry/logic versus memory demand, China exposure, service revenue, gross margin and Q4 guidance.
+  - Key risk (what makes this wrong): China restrictions, a memory-spending pause, a weak bookings outlook or evidence that the recent rebound already discounts an AI-capex recovery would invalidate the setup.
+  - Sources: https://seekingalpha.com/news/4623311-applied-materials-in-spotlight-as-citi-adds-90-day-catalyst-watch?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news; https://finance.yahoo.com/markets/stocks/articles/applied-materials-rose-15-thursday-164600333.html; https://finance.yahoo.com/markets/stocks/articles/high-beta-runners-why-amd-125131083.html
+
+Earnings prep: no held position appears in the next-seven-day earnings feed (AGG, AMD, BLK, COST, GE, HD, JPM, LLY, PEP, UNH and V); therefore no held-position bull/base/bear scenario is required. The feed shows BRK.B (2026-08-07), CSCO (2026-08-12) and AMAT (2026-08-13), with duplicates, and none is held.
+## 2026-08-07
+### Execute
+Live open-window account check: equity $54,759.30 before orders, cash $30,745.43 and buying power $190,220.57, with 11 positions. Submitted a new CSCO buy for $1,250 (10.54 shares estimated at $118.575) on the documented Aug. 12 Q4 AI-networking/orders and FY27-guidance evidence catalyst; the post-submission live book had equity $54,719.79 and the order was not yet reflected as a position. AMD was skipped because it is already held and the notes provide no new top-up decision. AMAT was skipped because its Aug. 13 earnings are within the handler's two-day earnings blackout. Portfolio snapshot was refreshed from the post-order live book.
+## 2026-08-07
+### Midday
+Risk scan completed at 17:00 UTC. No position was down 7% or more from average cost, so no stop-loss liquidations were required. HD was up approximately 15.3% versus average cost and its trailing stop was tightened to 7% (synthetic, as the position is fractional) to protect gains. No fresh positions were opened.
+## 2026-08-07
+### Close
+Day P/L: +$32.77 (+0.06%) versus the execute-time equity of $54,720.66. Top winner: HD, up $20.19 in market value from the morning snapshot. Top loser: UNH, down $9.71. Watch tomorrow: whether HD’s relative strength persists while UNH stabilizes; no trades were placed in this close-only routine. vs SPY since inception: +0.76 pts
+## Weekly review 2026-08-07
+
+### 1. Hit-rate inventory
+- **Performance anchor (as of Aug. 7 close):** Equity is **$54,753.08** versus $49,655.29 at inception, a **+10.27%** return versus **+9.28% SPY**, or **+0.99 percentage points alpha**. This is portfolio-level/inception-to-date, not an inferred weekly P&L. Realized-trade statistics remain weak: **328 closed lots, 24.7% hit rate, 0.85 profit factor, -$234.93 realized P&L, average win +$16.14 (+0.69%), and average loss -$6.25 (-0.32%)**. The favorable total-return alpha is therefore primarily carried by live holdings rather than a proven realized-trade edge.
+- **This week's pre-market ideas:** AMD, LLY and CSCO became buys (3 of 3); AMAT was researched but skipped because its Aug. 13 report was inside the two-day earnings blackout. There were no other qualified new names. AMD and LLY were post-report revision setups, while CSCO was explicitly an earnings-catalyst position.
+- **Mark-to-market of this week's buys at the live Aug. 7 snapshot:** AMD is down **$18.17 (-1.43%)**; LLY is down **$41.27 (-3.21%)**; CSCO is down **$9.15 (-0.71%)**. Thus 0 are up, 3 are down, and 0 are flat so far. These are very early marks, not thesis verdicts: AMD/LLY have only had their first post-results revision window and CSCO has not yet reported.
+- Existing winners help explain the positive total-return result: HD +$391.38 unrealized, V +$302.91, BLK +$261.74 and JPM +$230.86. This is not concentration-luck from one position alone, but it is an important warning that the current realized process has not yet converted open-book gains into a robust hit rate.
+
+### 2. Thesis vs. reality / exit audit
+- **AMD:** The stated catalyst fired: Q2 beat expectations and data-center revenue more than doubled, followed by the Taalas acquisition. Reality initially fought the thesis because the market focused on AI revenue quality, margins and forward expectations; the current -1.43% mark is consistent with an unresolved, not disproven, revision thesis. Next evidence is analyst-model follow-through and subsequent integration commentary, rather than averaging down.
+- **LLY:** The beat-and-raise and strong Mounjaro/Zepbound demand fired as expected. The -3.21% current mark says the market has not rewarded the hoped-for differentiation from broader GLP-1 pricing/competition concerns yet. This remains a valid post-print monitoring position only if supply, volumes, pricing and estimates continue to confirm; it is not evidence to override the trailing stop.
+- **CSCO:** No catalyst has fired yet; fiscal Q4 results are Aug. 12 after the close (feed EPS estimate $0.99). The modest -0.71% mark is ordinary pre-event movement and cannot validate the AI-networking/orders thesis. Prepare an explicit bull/base/bear earnings plan before the report and respect the binary-event decision rule.
+- **Closed-position reconciliation:** There were **no closed lots in the Aug. 3-Aug. 7 routine entries**, so no weekly realized catalyst outcome can be attributed. The performance feed's recent closed lots are nonetheless cautionary context: SHW exits (-9.37% and -9.25%) were mandated midday stops, NFLX (-7.19%) was a trailing-stop exit, while GS (+8.80%) was a profitable trailing-stop exit. These exits were rule-driven price-risk controls rather than documented fundamental thesis-break determinations. They were not premature discretionary exits—the stop rules were correctly followed—but the SHW/NFLX losses indicate entry/event-risk selection needs improvement. The all-history best closed trade was PANW +$693.54 (+30.10%) exited by a synthetic trailing stop; the worst was PFE -$241.67 (-9.67%) via the mandated midday loss rule.
+- **Signal lesson:** Politician-attributed lots are positive overall (+$397.81 across 10 lots; 30% hit rate) versus unattributed lots (-$632.74 across 318; 24.5% hit rate), but sample size is far too small and disclosures too delayed to make political buying a primary trigger. This week appropriately treated it as secondary corroboration.
+
+### 3. One process change proposed
+**Concrete proposed strategy.md diff (do not apply automatically):** Under “Rules you enforce yourself — judgment calls,” add: **“For every earnings-related long held through its report, write a bull/base/bear scenario and explicit hold-full-size or trim decision in research_log before the final pre-earnings session. Do not open a pre-earnings position unless that note explicitly authorizes binary-event exposure; post-earnings revision entries must state the next measurable revision checkpoint.”**
+
+Rationale: several historical losses were stop-driven before or around catalyst windows, while the weak 24.7% realized hit rate/0.85 profit factor argues for a stricter distinction between a genuine earnings-event risk and a post-print drift trade. This week was better—AMD and LLY were entered only after results—but CSCO now requires the prescribed decision before Aug. 12.
+
+### 4. Next-week idea pipeline
+- **CSCO (held):** Fiscal Q4 earnings after close **Aug. 12**. Watch AI-networking orders, backlog conversion, security growth, gross margin and FY27 guide; produce earnings scenarios and decide whether to reduce binary exposure before the print.
+- **AMAT (watch, not an automatic buy):** Fiscal Q3 earnings after close **Aug. 13** (EPS estimate $3.36). Focus on foundry/logic and memory orders, China exposure, services, gross margin and Q4 guide. Its semiconductor-capex catalyst is real, but entry must occur outside the earnings blackout unless specifically authorized as binary exposure.
+- **HD (held):** Q2 earnings before open **Aug. 18** (EPS estimate $4.71). Strong existing gain (+$391.38 unrealized) and tightened 7% trailing stop require an earnings plan; assess comparable sales, pro demand, transactions/ticket, gross margin and FY outlook rather than let a winning housing/remodel position become ungoverned event risk.
+- **TGT (watch):** Q2 earnings before open **Aug. 19** (EPS estimate $2.21). Potential retail-margin/inventory and traffic catalyst; research whether valuation and guidance expectations leave enough asymmetry before considering a position.
+- **BRK.B (watch):** Results expected **Aug. 7**; review insurance underwriting, investment income, operating-earnings trend and capital deployment after the release rather than trade the headline.
+
+### Proposed catalysts.md additions (stock-specific only; do not apply automatically)
+- 2026-08-12 (after close): CSCO fiscal Q4 earnings. Held: yes. Monitor AI-networking orders, security, margin and FY27 guidance.
+- 2026-08-13 (after close): AMAT fiscal Q3 earnings. Held: no; candidate. Monitor orders by foundry/logic/memory, China exposure, services and Q4 guide.
+- 2026-08-18 (before open): HD Q2 earnings. Held: yes. Monitor comparable sales, pro demand, transactions/ticket, margin and FY outlook.
+- 2026-08-19 (before open): TGT Q2 earnings. Held: no; candidate. Monitor traffic, inventory, gross margin and guidance.
+## 2026-08-10
+### Pre-market
+Macro context: July CPI is scheduled for Wednesday 2026-08-12 at 08:30 ET and PPI is scheduled for Thursday 2026-08-13 at 08:30 ET, both within seven days; these are broad-beta/rates binaries, especially relevant to held BLK, JPM, HD, AGG, AMD and the semiconductor candidates. No FOMC or jobs release falls inside the window. Risk backdrop supplied by the routine is risk_on (VIX 15.2, breadth 63%, 10Y-2Y +0.46). `web_search` is not exposed in this environment, so the URLs below are the available current scraped-news URLs rather than results from a web search.
+
+- **CSCO** (~$1,280 existing position): Fiscal Q4 earnings after the close on 2026-08-12 (EPS consensus $0.99) are the near-term proof point for whether AI-networking demand, order conversion and the fiscal-2027 outlook justify the emerging growth narrative.
+  - Why mispriced: Coverage is increasingly describing a new Cisco growth story ahead of the release, but the stock can still be priced principally as mature networking if consensus does not fully credit AI-cluster connectivity, security and enterprise-refresh demand in forward estimates.
+  - What market is missing: The variant view is that AI infrastructure orders and backlog conversion can produce a stronger revenue/mix and FY27 guide than the legacy-networking framing, rather than merely meeting elevated expectations.
+  - Datable catalyst: Fiscal Q4 earnings after close on 2026-08-12; assess AI/networking orders, product revenue, security growth, backlog conversion, gross margin and FY27 guidance.
+  - Key risk (what makes this wrong): With the shares already being framed around a growth revival, weak enterprise demand, poor AI-order conversion or a cautious guide could cause a material post-report reset; CPI arrives before the print and may amplify technology-beta volatility.
+  - Sources: https://www.barrons.com/articles/inflation-data-super-micro-cisco-rocket-lab-tapestry-and-more-to-watch-this-week-14826711?siteid=yhoof2&yptr=yahoo ; https://seekingalpha.com/news/4629639-earnings-week-ahead-smci-csco-jd-plug-and-more?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://finance.yahoo.com/markets/stocks/articles/cisco-stock-finally-pricing-growth-215550603.html
+
+- **AMAT** (~$1,250 watchlist; no pre-report purchase proposed): Fiscal Q3 earnings after the close on 2026-08-13 (EPS consensus $3.36) test whether AI-led leading-edge wafer-fab equipment demand is sustaining orders, service revenue and margins through a mixed semiconductor-capex cycle.
+  - Why mispriced: The market's focus on a recent share-price rebound and generic earnings-calendar commentary may underweight the distinction between durable foundry/logic investment and a more volatile memory/China spending outlook.
+  - What market is missing: The variant view is that leading-edge AI capacity and recurring service revenue can offset cyclicality and support bookings and Q4 guidance better than a generic WFE-cycle valuation implies.
+  - Datable catalyst: Fiscal Q3 earnings after close on 2026-08-13; monitor orders by foundry/logic and memory, China exposure, service revenue, gross margin and Q4 guidance.
+  - Key risk (what makes this wrong): A China-restriction impact, memory-capex pause, weak order outlook or evidence the rebound already discounts AI-capex strength would invalidate the setup; PPI occurs the same morning and adds macro volatility. The repeated $8,000 Moskowitz disclosures are secondary corroboration only, not an entry signal.
+  - Sources: https://seekingalpha.com/news/4628212-catalyst-watch-inflation-reads-amat-earnings-google-pixel-event-and-mlb-on-netflix?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://www.investors.com/research/earnings-preview/coreweave-stock-nebius-highlight-data-center-earnings-tech-stars-lumentum-amat-earnings/?src=A00220&yptr=yahoo ; https://finance.yahoo.com/markets/stocks/articles/dear-applied-materials-stock-fans-134930135.html
+
+- **HD** (~$2,830 existing position): Q2 earnings before the open on 2026-08-18 are the next test of whether pro-customer demand and repair/remodel resilience can sustain the position's substantial unrealized gain through a housing-sensitive reporting window.
+  - Why mispriced: A dividend/history-oriented framing can obscure the nearer-term earnings sensitivity to comparable sales, transaction trends, pro demand and the outlook for discretionary big-ticket projects.
+  - What market is missing: The variant view is that repair/remodel demand and the pro customer can stabilize comps and margins even if housing turnover remains subdued, preserving earnings resilience rather than requiring a housing rebound.
+  - Datable catalyst: Q2 earnings before open on 2026-08-18; monitor comparable sales, pro versus DIY demand, transactions, average ticket, gross margin and full-year outlook.
+  - Key risk (what makes this wrong): Softer big-ticket demand, housing turnover pressure, traffic weakness or a reduced outlook would make the existing gain vulnerable; the repeated $8,000 Moskowitz disclosures are only secondary corroboration.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/home-depot-raised-dividend-17-214000795.html ; https://finance.yahoo.com/markets/stocks/articles/dear-home-depot-stock-fans-130002400.html ; https://finance.yahoo.com/markets/stocks/articles/wall-street-analysts-home-depot-134724688.html
+
+Earnings prep (held position within five trading days):
+- **CSCO** reports 2026-08-12 after close:
+  - Bull: revenue consensus was not available from the earnings feed; EPS above $0.99, key driver: AI-networking orders/backlog conversion plus a constructive FY27 guide.
+  - Base: revenue consensus was not available from the earnings feed; EPS approximately $0.99, key driver: stable enterprise networking and security growth with guidance broadly in line.
+  - Bear: revenue consensus was not available from the earnings feed; EPS below $0.99, key driver: weak enterprise orders or AI demand insufficient to offset legacy networking softness, with cautious FY27 guidance.
+  - Action: hold full size through the binary event. The position is approximately $1,280 (about 2.3% of Aug. 7 equity), below the 5% new-position ceiling; do not add ahead of earnings. Revenue and percentage-growth consensus were not supplied by the available data, so no figures are invented; obtain them before any event-sizing change.
+## 2026-08-10
+### Execute
+Live open-window account check: equity $54,695.23, cash $29,456.17 and buying power $188,494.05, with 12 positions. No buys were submitted. CSCO remains a held, explicitly authorized full-size binary-event position into its Aug. 12 after-close earnings report; the pre-market note expressly says not to add. AMAT was skipped because the pre-market research expressly proposes no pre-report purchase and its Aug. 13 report is within the handler’s two-day earnings blackout. HD is already held and has an Aug. 18 reporting catalyst, but the pre-market entry provides monitoring rather than a top-up decision. Portfolio snapshot refreshed from the live book.
+## 2026-08-10
+### Midday
+Risk scan completed at 17:00 UTC. No positions were down 7% or more from average cost, so no stop-loss liquidations were required. No positions were up 15% or more from average cost, so no trailing stops were tightened to 7%. No new positions were opened.
+## 2026-08-11
+### Pre-market
+Macro context: July CPI is due Wednesday 2026-08-12 at 08:30 ET and July PPI Thursday 2026-08-13 at 08:30 ET; no FOMC or jobs report is within seven days. These are broad-beta/rates binaries relevant to held BLK, JPM, HD, AMD, AGG and semiconductor exposure. Risk backdrop is risk_on (VIX 14.9, breadth 64%, 10Y-2Y +0.46).
+
+- **CSCO** (~$1,290 existing position): Fiscal Q4 earnings after the close on 2026-08-12 are the immediate evidence event for AI-networking orders, backlog conversion, security growth and the fiscal-2027 outlook.
+  - Why mispriced: Recent coverage frames Cisco as a new growth story, but consensus may still treat AI connectivity and enterprise-refresh demand as insufficient to change a mature-networking earnings trajectory.
+  - What market is missing: The variant view is that AI infrastructure orders and backlog conversion can lift product mix and forward guidance materially above the legacy-networking baseline.
+  - Datable catalyst: Fiscal Q4 earnings, 2026-08-12 after close; assess AI/networking orders, product revenue, security growth, gross margin, backlog conversion and FY27 guidance.
+  - Key risk (what makes this wrong): Elevated growth expectations, weaker enterprise spending, or AI orders that fail to convert into revenue/guidance could cause a sharp post-report reset; CPI precedes the print.
+  - Sources: https://www.barrons.com/articles/inflation-data-super-micro-cisco-rocket-lab-tapestry-and-more-to-watch-this-week-14826711?siteid=yhoof2&yptr=yahoo ; https://seekingalpha.com/news/4629639-earnings-week-ahead-smci-csco-jd-plug-and-more?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://finance.yahoo.com/markets/stocks/articles/cisco-stock-finally-pricing-growth-215550603.html
+
+- **AMAT** (~$1,250 watchlist; no pre-report purchase proposed): Fiscal Q3 earnings after the close on 2026-08-13 test whether AI-led leading-edge wafer-fab-equipment demand can sustain bookings, service revenue and margins despite China and memory-cycle uncertainty.
+  - Why mispriced: Recent attention to a rebound and generic earnings-calendar coverage may underweight the difference between durable foundry/logic investment and a volatile memory/China equipment outlook.
+  - What market is missing: The variant view is that leading-edge AI capacity demand plus recurring service revenue can support orders and Q4 guidance better than a broad WFE-cycle framing implies.
+  - Datable catalyst: Fiscal Q3 earnings, 2026-08-13 after close (feed EPS estimate $3.36); monitor foundry/logic and memory orders, China exposure, service revenue, gross margin and Q4 guidance.
+  - Key risk (what makes this wrong): China restrictions, a memory-capex pause, weak bookings or guidance, or an already-discounted AI-capex recovery would invalidate the setup; PPI is due before the report.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/lam-research-kla-applied-materials-104048217.html ; https://seekingalpha.com/news/4628212-catalyst-watch-inflation-reads-amat-earnings-google-pixel-event-and-mlb-on-netflix?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://www.investors.com/research/earnings-preview/coreweave-stock-nebius-highlight-data-center-earnings-tech-stars-lumentum-amat-earnings/?src=A00220&yptr=yahoo
+
+- **HD** (~$2,790 existing position): Q2 earnings before the open on 2026-08-18 test whether pro-customer repair/remodel activity, transactions and gross margin can protect earnings despite subdued housing turnover.
+  - Why mispriced: Dividend and long-term-quality commentary can obscure the nearer-term sensitivity of comparable sales, big-ticket demand, traffic and the full-year outlook.
+  - What market is missing: The variant view is that resilient repair/remodel and pro demand can stabilize comparable sales and margin without requiring a cyclical housing-turnover rebound.
+  - Datable catalyst: Q2 earnings, 2026-08-18 before open; monitor comparable sales, pro versus DIY demand, transactions, average ticket, gross margin and full-year guidance.
+  - Key risk (what makes this wrong): Weak big-ticket demand, lower traffic, continued housing-turnover pressure or a reduced outlook could reverse the existing gain; CPI/PPI can move rate-sensitive housing sentiment first.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/1-reason-lowes-may-smarter-105000135.html ; https://finance.yahoo.com/markets/stocks/articles/home-depot-raised-dividend-17-214000795.html ; https://finance.yahoo.com/markets/stocks/articles/dear-home-depot-stock-fans-130002400.html
+
+Earnings prep (held position within five trading days):
+- **CSCO** reports 2026-08-12 after close:
+  - Bull: revenue consensus is unavailable in the earnings feed (therefore no figure is inferred); EPS above $0.99, key driver: AI-networking orders and backlog conversion with constructive FY27 guidance.
+  - Base: revenue consensus is unavailable in the earnings feed (therefore no figure is inferred); EPS about $0.99, key driver: stable enterprise networking and security growth with broadly in-line guidance.
+  - Bear: revenue consensus is unavailable in the earnings feed (therefore no figure is inferred); EPS below $0.99, key driver: weak enterprise demand or insufficient AI conversion, followed by cautious FY27 guidance.
+  - Action: hold full size through the binary event; the position is about $1,290, roughly 2.4% of the $54,716.21 account equity, with no addition before results. The feed does not provide revenue or growth consensus, so those values are deliberately not fabricated.
+## 2026-08-11
+### Close
+Day P/L: +$25.42 (+0.05%) versus the execute-time equity of $54,716.21. Top winner: BLK, +$35.66 on the day (2.000 shares, $1,131.01 to $1,148.84). Top loser: UNH, -$41.03 (6.390 shares, $408.61 to $402.19). Watch tomorrow: whether the broader risk-on backdrop can sustain financial-strength leadership while UNH and other defensives stabilize. vs SPY since inception: +1.1 pts
+## 2026-08-13
+### Pre-market
+Macro context: July PPI is due today, 2026-08-13, at 08:30 ET; no FOMC or jobs report is scheduled within the next seven days. This is a rates/broad-beta binary relevant to held HD, BLK, JPM, AMD and AGG. Risk backdrop is risk_on (VIX 15.5, breadth 61%, 10Y-2Y +0.47).
+
+- **AMAT** (~$1,250 watchlist; no pre-report purchase): Fiscal Q3 earnings after the close today, 2026-08-13 (EPS consensus $3.36), will establish whether AI-related leading-edge wafer-fab demand can offset China and memory-cycle uncertainty in orders and guidance.
+  - Why mispriced: Pre-result attention may extrapolate a generic AI-capex recovery without separating durable foundry/logic and service demand from potentially weaker China-affected or memory-equipment spending.
+  - What market is missing: The variant view is that leading-edge capacity additions and recurring services can support bookings, margin and Q4 commentary even if the broader WFE cycle remains uneven.
+  - Datable catalyst: Fiscal Q3 earnings after close on 2026-08-13; examine orders by foundry/logic and memory, China exposure, services, gross margin and Q4 guidance.
+  - Key risk (what makes this wrong): A China restriction impact, a memory-capex pause, weak bookings or cautious guidance would refute the resilience thesis; PPI immediately before the report adds macro volatility.
+  - Sources: https://seekingalpha.com/news/4631517-applied-materials-q3-earnings-on-deck-what-to-expect?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://finance.yahoo.com/markets/stocks/articles/lam-research-kla-applied-materials-104048217.html ; https://seekingalpha.com/news/4628212-catalyst-watch-inflation-reads-amat-earnings-google-pixel-event-and-mlb-on-netflix?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **HD** (~$2,820 existing position): Q2 earnings before the open on 2026-08-18 test whether pro-customer repair/remodel demand and margin resilience can overcome subdued housing turnover; CEO Ted Decker's temporary medical leave adds a distinct execution and governance variable.
+  - Why mispriced: The market can focus on housing-sensitive comparable sales while underweighting pro demand and repair/remodel resilience, but it may also be underestimating the near-term uncertainty created by the temporary leadership transition.
+  - What market is missing: The variant view is that the two senior executives running the business can preserve operating continuity while pro activity, ticket and margin provide a more resilient earnings base than a housing-turnover-only narrative implies.
+  - Datable catalyst: Q2 earnings before open on 2026-08-18; assess comparable sales, pro versus DIY demand, transactions, average ticket, gross margin, FY outlook and management's continuity commentary.
+  - Key risk (what makes this wrong): Weak big-ticket demand or a reduced outlook alongside material leadership disruption would make the resilience thesis wrong and could reverse the existing gain.
+  - Sources: https://www.cnbc.com/2026/08/12/home-depot-ceo-ted-decker-medical-leave.html ; https://seekingalpha.com/news/4631493-home-depot-ceo-to-take-temporary-medical-leave-of-absence?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://finance.yahoo.com/markets/stocks/articles/1-reason-lowes-may-smarter-105000135.html
+
+Earnings prep (held position within five trading days):
+- **HD** reports 2026-08-18 before open:
+  - Bull: revenue consensus is unavailable from the available earnings feed (no figure is inferred), EPS above $4.71, key driver: pro-customer demand lifts comparable sales/average ticket while gross margin and FY outlook hold.
+  - Base: revenue consensus is unavailable from the available earnings feed (no figure is inferred), EPS approximately $4.71, key driver: repair/remodel and pro resilience offset weak housing turnover, with guidance broadly maintained.
+  - Bear: revenue consensus is unavailable from the available earnings feed (no figure is inferred), EPS below $4.71, key driver: weaker transactions/big-ticket demand and/or leadership-transition uncertainty drives softer comparable sales, margin or outlook.
+  - Action: hold full size for now; do not add before earnings. Position is approximately $2,820, about 5.2% of the last recorded $54,741.63 equity, and the leadership news requires a fresh pre-event review. Revenue and growth consensus were not supplied, so dollar revenue and percentage-growth figures are deliberately not fabricated.
+
+Note: web_search is not available in this tool environment; source URLs above are the current scraped-news items used for verification. AMAT's repeated Jared Moskowitz $8,000 buy disclosure and HD's repeated disclosure are treated only as secondary corroboration, not primary catalysts; no qualifying TGT signal/news setup was found.
+## 2026-08-13
+### Midday
+Risk scan completed using live portfolio marks. No position was down 7% or more from average cost, so no stop-loss liquidation was required. BLK was up approximately 16.5% versus average cost and its trailing stop was tightened to 7% to protect gains; no fresh positions were opened.
+## 2026-08-13
+### Close
+Day P/L: +$29.86 (+0.05%) versus the execute-time equity snapshot. Top winner: V, +$38.52 in market value from the morning snapshot; top loser: AMD, -$27.15. Watch AMD’s continued relative weakness into tomorrow and whether it stabilizes after today’s decline. vs SPY since inception: +0.01 pts
+## 2026-08-14
+### Pre-market
+Macro context: no binary macro this week. No FOMC, CPI/PPI, or jobs release is listed within the next seven days; risk backdrop remains risk_on (VIX 14.55, breadth 69.1%, 10Y-2Y +0.48). The available tool environment has no `web_search`; sources below are the current scraped-news URLs used to validate company-specific catalysts.
+
+- **HD** (~$2,716 existing position): Q2 results before the open on 2026-08-18 are the immediate test of pro-customer repair/remodel resilience, comparable-sales recovery and margin execution while the CEO is on temporary medical leave.
+  - Why mispriced: The market may be treating the housing-turnover slowdown and temporary leadership absence as determinative, while underweighting the recurring repair/remodel and professional-customer demand that can support sales and margins.
+  - What market is missing: The variant view is that operating continuity under the two designated senior executives, together with pro demand and ticket resilience, permits a stable outlook without a housing-turnover rebound.
+  - Datable catalyst: Q2 earnings before open on 2026-08-18; assess comparable sales, pro versus DIY trends, transactions, average ticket, gross margin, full-year outlook and management-continuity commentary.
+  - Key risk (what makes this wrong): Weak big-ticket demand, deteriorating traffic or comps, a lower outlook, or a more disruptive-than-described leadership transition would undermine the earnings-resilience case.
+  - Sources: https://www.cnbc.com/2026/08/12/home-depot-ceo-ted-decker-medical-leave.html ; https://finance.yahoo.com/markets/stocks/articles/buy-home-depot-stock-aug-192500274.html ; https://finance.yahoo.com/markets/stocks/articles/1-reason-lowes-may-smarter-105000135.html
+
+- **WMT** (~$1,500 watchlist; no pre-report purchase): Fiscal Q2 earnings before the open on 2026-08-20 will test whether advertising/streaming monetization and its value-led core retail traffic can extend earnings growth beyond conventional merchandise margins.
+  - Why mispriced: Pre-earnings coverage emphasizes a potential options trade and dividend comparisons, which can understate the extent to which higher-margin advertising and media initiatives could affect mix and forward guidance.
+  - What market is missing: The variant view is that Walmart Connect/streaming-ad expansion can supplement resilient value-seeking traffic and e-commerce execution, allowing earnings quality to exceed a grocery-margin-only framing.
+  - Datable catalyst: Fiscal Q2 earnings before open on 2026-08-20 (feed EPS estimate $0.73); monitor U.S. comparable sales, traffic versus ticket, e-commerce, advertising/media revenue, gross margin and full-year guidance.
+  - Key risk (what makes this wrong): Consumer trade-down may lift low-margin grocery mix without adequate discretionary or advertising growth, while elevated expectations or cautious guidance could make the earnings print unfavorable; no entry is proposed before this binary event.
+  - Sources: https://finance.yahoo.com/media-advertising/articles/walmart-wmt-bets-streaming-ads-174139975.html ; https://www.investors.com/research/options/walmart-stock-wmt-retail-earnings-options-trade-markets-strategy-income-return/?src=A00220&yptr=yahoo ; https://finance.yahoo.com/markets/stocks/articles/retail-stocks-forecasts-walmart-target-132539232.html
+
+Earnings prep (held position within five trading days):
+- **HD** reports 2026-08-18 before open:
+  - Bull: rev consensus unavailable from the earnings feed (growth unavailable; no figure inferred), EPS above $4.71, key driver: pro demand improves comparable sales/average ticket while gross margin and FY outlook hold.
+  - Base: rev consensus unavailable from the earnings feed (growth unavailable; no figure inferred), EPS approximately $4.71, key driver: repair/remodel and pro resilience offset weak housing turnover, with guidance broadly maintained.
+  - Bear: rev consensus unavailable from the earnings feed (growth unavailable; no figure inferred), EPS below $4.71, key driver: weaker transactions and big-ticket demand, or leadership-transition uncertainty, pressures comparable sales, margin or guidance.
+  - Action: hold full. The existing position is approximately $2,716 at the last close and no addition is proposed before the binary event; the feed supplied only EPS consensus, so revenue dollars and percentage growth are deliberately not fabricated.
+## 2026-08-14
+### Execute
+Live open-window account check: equity $54,667.20, cash $30,635.05 and buying power $189,830.22, with 11 positions. No buys were submitted. HD remains held and the Pre-market plan explicitly calls for holding rather than adding ahead of its Aug. 18 before-open earnings binary. WMT was skipped because the Pre-market note explicitly proposed no pre-report entry ahead of Aug. 20 earnings. No other actionable new-position thesis was recorded in today’s Pre-market section. Portfolio snapshot refreshed from the live book.
+## 2026-08-14
+### Midday
+Midday risk scan completed. No holdings were down 7% or more from average cost, so no stop-loss liquidations were required. BLK was approximately 17.0% above its $1,005.52 average cost; its trailing stop was tightened to 7% to protect gains. All other positions were below the +15% tightening threshold. No fresh positions were opened.
+## 2026-08-14
+### Close
+Day P/L: +$44.30 (+0.08%) versus the execute-time equity of $54,689.58. Top winner: AMD, up $29.01 in market value intraday (from $1,303.26 to $1,332.27). Top loser: BLK, down $5.60 intraday (from $2,353.48 to $2,347.88). Watch AMD after its strong late-day move and whether it can hold today’s $514.39 closing mark into tomorrow. vs SPY since inception: +0.28 pts
+## Weekly review 2026-08-14
+
+### Scorecard and hit-rate inventory
+- **Hard performance anchor (as of 2026-08-14 21:00 UTC):** account equity is $54,735.20 versus $49,655.29 at inception: bot return **+10.23%** versus SPY **+9.91%**, or **+0.32 percentage points of alpha**. Realized results remain materially weaker than the mark-to-market headline: 329 closed lots, **24.6% hit rate**, **0.79 profit factor**, and **-$345.26 realized P&L**. Average win is $16.14 (+0.69%) versus average loss of -$6.67 (-0.36%). This review does not infer a weekly realized P&L because the performance tool reports cumulative, not week-segregated, results.
+- **Last five trading days' idea inventory:** Aug. 10 execute added no positions; Aug. 11 research maintained CSCO into Aug. 12 earnings and watched AMAT/HD; Aug. 13 watched AMAT and maintained HD; Aug. 14 maintained HD and watched WMT. Thus, **zero new buys** were initiated from this week's documented pre-market ideas. AMAT and WMT were deliberately skipped because each was an imminent earnings binary, and HD was held rather than increased. This was consistent with the no-new-entry-within-five-days-of-earnings discipline.
+- **Current open-book read:** 11 holdings, with positive unrealized P&L in AMD (+$63.70), BLK (+$336.42), COST (+$24.02), GE (+$52.07), HD (+$259.77), JPM (+$274.29), and V (+$315.15); LLY (-$45.47), PEP (-$25.73), UNH (-$0.50), and AGG (-$52.24) are below cost. This is a current snapshot, not a measure of the week's realized results.
+
+### Thesis versus reality
+- **CSCO:** The Aug. 12 AI-networking/backlog-conversion earnings catalyst did not reward the long. The most recent closed-lot record shows CSCO at **-$110.33 (-8.56%)**, exited by the 10% synthetic trailing stop after price fell from a $124.45 peak to $111.87. The documented catalyst therefore failed to sustain the expected post-report trajectory; this is a genuine thesis/event disappointment rather than a premature discretionary exit, because the protective stop executed under the predefined risk rule after material adverse price action.
+- **AMAT:** The Aug. 13 earnings event was monitored but not owned. The skip was correct process-wise: no pre-report purchase had been proposed and the event fell inside the earnings blackout. No P&L attribution is claimed.
+- **HD:** The Aug. 18 pre-market earnings catalyst has not fired yet. The existing position is up $259.77 at the live mark, but that gain cannot yet validate the repair/remodel/pro-demand thesis. Hold without a top-up remains appropriate pending comps, pro/DIY demand, margin, outlook, and leadership-continuity evidence.
+- **WMT:** The Aug. 20 earnings event remains a watchlist item, not a trade. The decision to avoid a new binary-event entry is unreconciled until results and post-print drift are observed.
+- **Broader realized-exit context:** The best closed trade remains PANW, +$693.54 (+30.10%), also closed by a trailing stop; the worst remains PFE, -$241.67 (-9.67%), closed by the mandatory midday loss rule. Among the latest exits, GS produced +$211.62 (+8.80%) before its trailing stop, while SHW (-$28.01 / -9.37% and -$212.48 / -9.25%) and NFLX (-$108.50 / -7.19%) were loss exits. These aggregate records reinforce that trailing stops preserved gains in winners but did not convert the overall realized process into positive expectancy. Politician-attributed lots have generated +$397.81 across 10 lots (30.0% hit rate), versus -$743.07 across 319 unattributed lots (24.5% hit rate); disclosures remain corroboration rather than sufficient primary catalysts.
+
+### Process gap — one proposed strategy.md edit
+- **Proposed concrete diff:** Add to “Rules you enforce yourself — judgment calls”: **“For every held position reporting within five calendar days, record a next-trading-day outcome review that states whether the specified operating metrics and guidance confirmed or refuted the thesis; do not treat a stop exit as sufficient analysis.”**
+  - Rationale: CSCO had a well-specified pre-event checklist, but its stop-defined loss needs an explicit evidence-based post-event review. This change improves learning from earnings outcomes without relaxing risk controls or encouraging more trading.
+
+### Next-week idea pipeline
+- **HD (held):** Q2 earnings before open Aug. 18, EPS estimate $4.71. Watch comparable sales, pro versus DIY, transactions/ticket, gross margin, FY outlook, and continuity during the CEO's temporary medical leave. Pre-positioning: hold existing size; no addition ahead of the binary event.
+- **LOW (watch):** Q2 earnings before open Aug. 19, EPS estimate $4.25. Catalyst is the read-through on repair/remodel demand, pro sales, big-ticket transactions, margin and outlook after HD. Pre-positioning: observe HD first and avoid a new pre-print entry.
+- **WMT (watch):** Fiscal Q2 earnings before open Aug. 20, EPS estimate $0.73. Watch U.S. comps, traffic/ticket, e-commerce, advertising/media monetization, margins and guide. Pre-positioning: no purchase before results; consider only post-print evidence and revisions.
+- **DE (watch):** Earnings before open Aug. 20, EPS estimate $4.85. Watch precision-ag demand, production/dealer inventory, construction/forestry trends, margins and FY profit guidance. Pre-positioning: research post-print drift rather than buy the binary event.
+- **NVDA (watch):** Earnings after close Aug. 26, EPS estimate $2.01. Watch data-center revenue, Blackwell supply/ramp, gross margin and forward demand commentary. Pre-positioning: prepare a separate earnings scenario analysis next week; do not open a new position inside the five-day earnings window absent an explicit earnings thesis.
+
+### Proposed catalysts.md additions (stock-specific only)
+- 2026-08-18: HD Q2 earnings before open; held. Monitor comps, pro/DIY, ticket, margin, FY outlook and leadership-continuity commentary.
+- 2026-08-20: WMT and DE earnings before open; watchlist only. Monitor retail media/traffic/margin at WMT and demand, inventories and FY guide at DE.
+- 2026-08-26: NVDA Q2 earnings after close; watchlist. Monitor data-center revenue, Blackwell ramp, gross margin and demand outlook.
+## 2026-08-17
+### Execute
+Live open-window account check: equity $54,614.90, cash $30,635.05 and buying power $189,683.77, with 11 positions. No buys were submitted. The available research-log output contains no 2026-08-17 Pre-market subsection or actionable, fully specified entry thesis to execute; prior notes identify HD, LOW, WMT and DE as earnings-event situations rather than new entries. Portfolio snapshot refreshed from the live book.
+## 2026-08-17
+### Midday
+Completed midday risk scan. No position was down 7% or more from average cost, so no stop-loss liquidations were required. BLK was up approximately 15.3% from average cost; its trailing stop was tightened to 7% to protect gains. No fresh positions were opened.
+### Close
+Day P/L: -$79.63 (-0.15%) versus execute-time equity. Top winner: PEP (+$4.56 in market value); top loser: JPM (-$23.91). Watch tomorrow: whether the broad mark-to-market softness in financials (JPM and BLK) persists despite the risk-on backdrop. vs SPY since inception: +0.35 pts
+## 2026-08-18
+### Execute
+Live open-window account check: equity $54,477.25, cash $33,155.89 and buying power $192,323.37, with 10 positions. No buys were submitted. The available 2026-08-18 Pre-market research is not present in the returned research-log context, and the latest documented pipeline treats HD (reporting before today’s open), LOW, WMT and DE as earnings-event situations rather than actionable new entries. Accordingly, no current, fully specified five-field thesis supported an entry. Portfolio snapshot refreshed from the live book.
+## 2026-08-18
+### Midday
+Midday risk scan completed at 17:00 UTC. No positions were down 7% or more versus average cost, so no stop-loss liquidations were required. No positions were up 15% or more versus average cost, so no trailing stops were tightened to 7%. Portfolio remains unchanged; AGG is the largest unrealized percentage decliner at approximately -2.2%, while BLK is the largest gainer at approximately +14.9%, just below the tightening threshold.
+## 2026-08-18
+### Close
+Day P/L: +$42.67 (+0.08%) versus the execute-time equity of $54,557.50. Top winner: JPM, +$26.12 in market value on the day; top loser: COST, -$11.93. Watch whether AMD’s rebound holds tomorrow; it closed at $484.39, still below its $489.68 average cost. vs SPY since inception: +1.3 pts
+## 2026-08-19
+### Pre-market
+Macro context: no binary FOMC decision, CPI/PPI, or jobs release is listed within the next seven days; the next scheduled FOMC meeting is Sep. 15–16. Risk backdrop remains risk_on (VIX 15.2, breadth 63%, 10Y-2Y +0.53). Fed minutes and retail earnings can still create event volatility this week.
+
+- **WMT** (~$1,500 watchlist; no pre-report purchase): Fiscal Q2 earnings before the open on 2026-08-20 (feed EPS estimate $0.73) will test whether value-led traffic, e-commerce and higher-margin advertising can offset any pressure from low-margin grocery mix.
+  - Why mispriced: Recent coverage frames the setup chiefly as a pullback/reclaim-price question and a broad consumer-health read-through, potentially underweighting how retail-media and e-commerce mix can alter earnings quality and forward guidance.
+  - What market is missing: The variant view is that resilient traffic plus Walmart Connect/advertising contribution permits gross-margin and profit guidance to hold better than a conventional grocery-margin framing implies.
+  - Datable catalyst: Fiscal Q2 earnings before open on 2026-08-20; assess U.S. comparable sales, traffic versus ticket, e-commerce, advertising/media revenue, gross margin and full-year outlook.
+  - Key risk (what makes this wrong): A consumer trade-down can favor lower-margin categories while discretionary, advertising or e-commerce trends disappoint; elevated expectations or guarded guidance would make the post-print setup unattractive.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/price-prediction-walmart-reclaim-140-170012094.html ; https://seekingalpha.com/news/4633183-earnings-week-ahead-wmt-baba-hd-tgt-and-more?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://www.marketwatch.com/story/walmart-and-target-are-about-to-reveal-the-health-of-the-u-s-consumer-d5b89491?mod=mw_rss_topstories
+
+- **NVDA** (~$1,500 watchlist; no pre-report purchase): Q2 earnings after the close on 2026-08-26 (feed estimate in prior pipeline: EPS $2.01) will clarify whether Blackwell/data-center demand and supply execution can outweigh a tightening U.S. export-control backdrop for China.
+  - Why mispriced: The overnight China-control headlines encourage a single-country revenue-risk interpretation before investors can distinguish restricted-product exposure from global hyperscaler demand and the Blackwell ramp.
+  - What market is missing: The variant view is that data-center demand, product mix and Blackwell execution can remain the dominant near-term earnings drivers, but confirmation must come from management's China exposure, supply and gross-margin commentary.
+  - Datable catalyst: Fiscal Q2 earnings after close on 2026-08-26; assess data-center revenue, Blackwell supply/ramp, China/export-control impact, gross margin and forward demand outlook.
+  - Key risk (what makes this wrong): Expanded restrictions or a loophole closure could reduce China-related sales, while supply delays, margin dilution or softer hyperscaler commentary would invalidate the demand-resilience case.
+  - Sources: https://www.cnbc.com/2026/08/19/china-ai-nvidia-chips-us-export-controls.html ; https://seekingalpha.com/news/4634805-am-markets-need-to-know-iran-escalation-risk-nvidia-h200-shipments-to-china-and-more?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://finance.yahoo.com/technology/article/cerebras-says-latest-offering-is-fastest-ai-accelerator-in-the-industry-as-it-takes-aim-at-nvidia-000000090.html
+
+Earnings prep: no currently held position appears in the earnings feed for the next seven days. LOW, TGT, WMT and DE report this week but are not held; duplicated feed records were consolidated for review. DE has a recent disclosed Julie Johnson buy, and NVDA has recent disclosed buys by Michael Rulli and Cleo Fields; these are secondary corroboration only, not primary catalysts. The requested web_search tool is not available in this environment, so the cited URLs are the current scraped-news sources reviewed instead.
+## 2026-08-19
+### Execute
+Live open-window account check: equity $54,638.86, cash $35,804.80 and buying power $195,954.57, with 9 positions. No buys were submitted. Today’s only pre-market ideas, WMT (Aug. 20 before-open earnings) and NVDA (Aug. 26 after-close earnings), were explicitly designated watchlist/no-pre-report-purchase situations; neither supplies an actionable entry thesis for this window. Portfolio snapshot refreshed from the live book.
+## 2026-08-19
+### Midday
+- Completed midday risk scan using live portfolio marks. No holding was down 7% or more from average cost, so no stop-loss liquidations were required.
+- Tightened trailing stops to 7% for BLK (+16.5% versus average cost), JPM (+8.7%), and V (+13.4%); wait correction: only BLK, JPM, and V exceeded the +15% threshold? BLK and V exceeded it; JPM did not. Actions applied: BLK and V received 7% trailing stops. No new positions opened.
+### Midday correction
+- Corrected the threshold review: BLK alone was up at least 15% from average cost (+16.5%) and retains the tightened 7% trailing stop. JPM (+8.8%) and V (+13.4%) did not meet the +15% rule; their trails were restored to the standard 10%. No positions met the -7% liquidation threshold.
+## 2026-08-19
+
+### Close
+Day P/L: -$57.63 (-0.11%) versus the execute-time equity snapshot ($54,594.88 to $54,537.25). Top winner: LLY (+$12.36 in market-value change); top loser: V (-$28.56). Watch tomorrow: whether the late-session weakness in financials/quality holdings (V, BLK, JPM) extends or reverses in the still risk-on backdrop. vs SPY since inception: +0.9 pts
+## 2026-08-20
+### Pre-market
+Macro context: no binary macro this week. The calendar lists the next FOMC meeting on Sep. 15–16 and no CPI/PPI or jobs release within the next seven days; the stated backdrop is risk_on (VIX 15.8, breadth 58%, 10Y-2Y +0.52). No held position appears in the next-seven-day earnings feed (duplicated WMT/DE/NVDA/CRWD/CRM records consolidated), so no held-position earnings preview is required. The requested `web_search` capability is not available in this tool environment; the URLs below are the relevant overnight/current scraped-news sources reviewed instead.
+
+- **NVDA** (~$2,000 watchlist; no pre-report purchase): Fiscal Q2 earnings after close on 2026-08-26 will test whether Blackwell and global data-center deployment outweigh China/export-control uncertainty and competitive custom-silicon headlines.
+  - Why mispriced: Recent coverage gives considerable weight to China restrictions and rival AI-chip activity before management supplies an updated revenue-exposure, supply and demand framework at earnings.
+  - What market is missing: The variant view is that expanding data-center projects, including Nvidia-facilitated Nordic deployments, and Blackwell execution can keep non-China hyperscaler demand as the dominant near-term driver, subject to confirmation in the report.
+  - Datable catalyst: Fiscal Q2 earnings after close on 2026-08-26; assess data-center revenue, Blackwell ramp/supply, China-related revenue and export-control impact, gross margin, and forward demand commentary.
+  - Key risk (what makes this wrong): A broader restriction regime, material China revenue loss, Blackwell supply constraint, gross-margin dilution, or softer hyperscaler capex commentary would refute the demand-resilience case.
+  - Sources: https://www.cnbc.com/2026/08/19/nvidia-nordic-ai-data-centers.html ; https://www.cnbc.com/2026/08/19/marvell-google-ai-chips.html ; https://seekingalpha.com/news/4635071-nvidia-considers-funding-ai-startup-mercor-which-helps-it-develop-open-source-models-report?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **DE** (~$2,000 watchlist; post-print confirmation only): Deere’s reported Q3 top- and bottom-line beat and updated FY26 outlook create a post-earnings catalyst at today’s open, with the durability of agricultural-demand assumptions and the guidance revision now the key tests.
+  - Why mispriced: Pre-report framing centered on weak agricultural demand, whereas the just-reported beat and outlook update may force investors to reassess whether cycle weakness is already sufficiently reflected in expectations.
+  - What market is missing: The variant view is that Deere can preserve earnings power through a soft ag cycle if its outlook reflects disciplined production/dealer inventory management and resilient precision-ag, construction or forestry contribution; confirmation requires the release details and market reaction.
+  - Datable catalyst: Q3 results/outlook digestion at the 2026-08-20 regular-session open and management follow-up over the next one to two weeks; monitor FY26 profit outlook, production assumptions, dealer inventories, precision-ag demand, backlog and margin commentary.
+  - Key risk (what makes this wrong): The outlook may still embed a worsening farm-income/equipment-demand cycle, or an initially favorable headline reaction may fade if production cuts, inventory pressure, backlog deterioration or lower margins emerge in the details.
+  - Sources: https://seekingalpha.com/news/4635306-deere-beats-top-line-and-bottom-line-estimates-updates-fy26-outlook?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://seekingalpha.com/news/4634959-what-to-expect-from-deere-in-q3-earnings-beat-streak-vs-weak-ag-demand?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://finance.yahoo.com/markets/stocks/articles/wall-street-analysts-bullish-deere-143316001.html
+
+Earnings prep: none. WMT and DE report before today’s open and NVDA, CRWD and CRM report after close on Aug. 26, but none is currently held. DE has a recent disclosed Julie Johnson purchase and NVDA recent disclosed purchases by Michael Rulli and Cleo Fields; these disclosures are secondary corroboration, not a primary catalyst. WMT has a recent Richard Dean McCormick sale, reinforcing the decision not to treat it as a postulated long before its print.
+## 2026-08-20
+### Execute
+Live open-window account check: equity $54,423.23, cash $37,013.46 and buying power $196,801.21, with eight positions. No buys were submitted. NVDA remains explicitly a no-pre-report-purchase watchlist idea ahead of its Aug. 26 after-close earnings, and therefore does not provide an executable entry thesis today. DE was designated post-print confirmation only; although it reported a headline beat and FY26 outlook update, the recorded thesis requires release-detail and market-reaction confirmation over the next one to two weeks before entry. Portfolio snapshot refreshed from the live book.
+## 2026-08-20
+### Midday
+- Completed the midday risk scan at 17:00 UTC. No holding is down 7% or more versus average cost, so no stop-loss liquidations were required.
+- No holding is up 15% or more versus average cost, so no trailing stops were tightened to 7%. BLK is the closest winner at approximately +14.6% and remains below the tightening threshold.
+- No fresh positions were opened, consistent with the midday risk-only mandate.
+## 2026-08-20
+### Close
+Day P/L: -$105.24 (-0.19%) versus the execute-time equity snapshot of $54,434.05. Top winner: AGG, the least-negative holding, down $0.12 in market value intraday (from $2,441.66 to $2,441.54); no position finished higher. Top loser: BLK, down $25.12 in market value (from $2,305.00 to $2,279.88). Watch tomorrow: whether the broad weakness across all remaining holdings, particularly BLK, V and JPM, stabilizes despite the risk-on regime. vs SPY since inception: +1.44 pts
+## 2026-08-21
+### Pre-market
+Macro context: no binary macro this week. The next listed FOMC meeting is Sep. 15–16; no CPI/PPI or jobs release is scheduled within the next seven days. Risk backdrop supplied for this routine is risk_on (VIX 14.9, breadth 53%, 10Y-2Y +0.46).
+
+- **NVDA** (~$2,000 watchlist; no pre-report purchase): Fiscal Q2 results after the close on 2026-08-26 are the decisive test of Blackwell execution and data-center demand against China/export-control uncertainty.
+  - Why mispriced: Pre-earnings commentary is polarized between China-related downside and very high beat expectations, while the market lacks management’s updated quantification of China exposure, Blackwell supply and forward gross-margin trajectory.
+  - What market is missing: The variant view is that global hyperscaler deployment and Blackwell ramp can support a material data-center outperformance even if restricted China revenue remains a drag; Jefferies’ reported view that revenue could exceed consensus by $3B highlights the dispersion rather than a settled outcome.
+  - Datable catalyst: Fiscal Q2 earnings after close on 2026-08-26; assess data-center revenue, Blackwell supply/ramp, China/export-control exposure, gross margin and forward demand commentary.
+  - Key risk (what makes this wrong): China restrictions, supply constraints, margin dilution, weaker hyperscaler capex commentary, or expectations already embedding a large beat could produce a negative post-report reaction.
+  - Sources: https://www.marketwatch.com/story/nvidia-earnings-could-rescue-a-stalling-stock-market-if-the-ai-chip-maker-breaks-this-trend-9b6504bc?mod=mw_rss_topstories ; https://seekingalpha.com/news/4635594-nvidia-might-go-hulk-mode-as-jefferies-expects-q2-revenue-to-smash-estimate-by-3b?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://seekingalpha.com/news/4635504-mutual-funds-remain-sharply-underweight-nvidia-ai-stocks?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **CRM** (~$1,750 watchlist; no pre-report purchase): Fiscal Q2 earnings after the close on 2026-08-26 will resolve whether valuation/range concerns and AI-driven software-displacement fears have become excessive relative to Salesforce’s operating execution.
+  - Why mispriced: Recent coverage emphasizes that the stock is priced for a wider-than-prior-year outcome and that software investors fear AI disruption, which can underweight the evidence needed on recurring-revenue durability, bookings and margin progression.
+  - What market is missing: The variant view is that credible RPO/current-RPO growth, resilient Data Cloud/AI monetization and disciplined margins can force a reassessment of the broad “software extinction” narrative, but the report must validate those operating metrics.
+  - Datable catalyst: Fiscal Q2 earnings after close on 2026-08-26; assess revenue versus guidance, remaining performance obligations/current RPO, Data Cloud and AI contribution, operating margin, free cash flow and FY guidance.
+  - Key risk (what makes this wrong): Weak bookings or RPO, AI products failing to monetize, pressured renewals, or reduced guidance would validate the valuation concern and leave the shares vulnerable after the binary event.
+  - Sources: https://finance.yahoo.com/markets/options/articles/salesforce-stock-priced-wider-one-170624804.html ; https://finance.yahoo.com/markets/stocks/articles/why-salesforce-stock-could-pop-151543890.html ; https://finance.yahoo.com/markets/stocks/articles/selling-goes-too-far-jim-145506424.html
+
+Earnings prep: none. The seven-day feed contains NVDA, CRM and CRWD on Aug. 26 after close (duplicate records consolidated), and none is currently held. NVDA has recent Michael Rulli disclosed buys; CRM has a recent Maria Elvira Salazar disclosed buy; both are secondary corroboration only. CRWD was reviewed but excluded from the idea list because its CTO-departure headline adds execution uncertainty ahead of earnings rather than a sufficiently differentiated long catalyst. The requested web_search capability is not available in this environment; source URLs above are from the current scraped-news feed reviewed in its place.
+## 2026-08-21
+### Execute
+Live open-window account check: equity $54,368.11, cash $38,492.06 and buying power $198,421.19, with seven positions. No buys were submitted. Both pre-market ideas—NVDA and CRM—are explicitly no-pre-report-purchase watchlist situations ahead of their Aug. 26 after-close earnings; neither is an executable five-field entry thesis for this window, and opening within two trading days of those reports would also be disallowed. Portfolio snapshot refreshed from the live book.
+## 2026-08-21
+### Midday
+Midday risk scan completed at 17:00 UTC. No position was down 7% or more from average cost, so no stop-loss exits were required. No position was up 15% or more from average cost, so no trailing stops were tightened. Largest unrealized decliner was AGG at approximately -2.2%; BLK was the strongest gain near +14.8%, below the 15% tightening threshold. No fresh positions were opened.
+## 2026-08-21
+### Close
+Day P/L: -$5.99 (-0.01%) versus this morning’s $54,460.91 equity. Top winner: PEP (+$4.56 in mark-to-market value); top loser: LLY (-$13.17). Watch LLY’s continued pullback into tomorrow, as it was the largest drag despite the otherwise nearly flat book. vs SPY since inception: +1.3 pts
+## Weekly review 2026-08-21
+
+### 1. Hit-rate inventory
+- **Hard scorecard anchor (as of Aug. 21):** equity is $54,456.62 from $49,655.29 at inception: **+9.67%** versus SPY **+8.41%**, or **+1.26 percentage points alpha**. Realized results remain the principal weakness: 334 closed lots, **24.6% hit rate**, **0.85 profit factor**, and **-$264.90 realized P&L**. Average win was $18.57 (+0.79%) versus average loss -$7.10 (-0.41%). Thus the book's positive inception alpha is currently coming from open-position gains/mark-to-market rather than a profitable realized-trade process.
+- Last five trading-day research produced four distinct candidate situations: WMT earnings (Aug. 20), DE post-results confirmation (Aug. 20), and NVDA and CRM earnings (Aug. 26). **None became a buy.** WMT, NVDA and CRM were intentionally designated no-pre-report entries; DE required post-print detail and reaction confirmation. This was appropriate under the rule against fresh entries within five days of earnings, but it also means the week's research produced no executable catalyst after applying its own constraints.
+- The daily close notes recorded modestly negative net mark-to-market performance for the five sessions (Mon -$79.63, Tue +$42.67, Wed -$57.63, Thu -$105.24, Fri -$5.99), with no trades or forced exits in the week. The live book ends with seven positions and substantial cash ($38,492.06); largest open gains are V +$369.00, BLK +$302.06 and JPM +$186.28, while AGG is -$55.50.
+
+### 2. Thesis versus reality / exit audit
+- **This week's catalysts:** WMT and DE reported as scheduled. DE delivered a headline Q3 beat and FY26 outlook update, so the catalyst fired, but the stated thesis required evidence on production, inventories, backlog and reaction persistence before a purchase; no entry means there is no realized outcome to score. WMT's report was monitored rather than traded. NVDA and CRM have not yet reached their Aug. 26 catalysts, so they are still watchlist events rather than validated theses.
+- **This week's exits:** there were no closed positions or stop exits in the five-day log, so no premature-stop versus genuine-thesis-break judgment can be made for the week itself.
+- **Scorecard exit context:** the latest closed lots were GE (-$27.52, -1.83%), AMD (-$59.56, -4.70%), HD (+$215.42, +8.85%), and two UNH lots (-$5.66/-5.64% and -$42.32/-1.71%), all recorded as trailing-stop exits. HD is the evidence that allowing a winner room before the trail captures meaningful gains; GE/AMD/UNH show that trailing exits limited losses but did not establish that their fundamental catalysts failed. The worst historical closed trade, PFE (-$241.67, -9.67%), was a mandatory >7%-from-cost midday exit and is a genuine risk-control action, not evidence to widen stops. The best historical closed trade, PANW (+$693.54, +30.1%), was also a trailing-stop exit after a large gain—strong evidence that harvesting via a trail works when the catalyst first pays.
+- **Catalyst attribution:** politician-linked lots show +$505.69 across 14 lots despite a 28.6% hit rate, while 320 unattributed lots lost -$770.59 with a 24.4% hit rate. This is not enough sample size to treat disclosures as a primary signal, but it supports retaining them as corroboration when paired with a named corporate event.
+
+### 3. Process gap and one concrete proposed strategy change
+- **Gap:** the week avoided binary-event risk correctly, but research repeatedly generated names that could not be bought. The next action needs to be a defined post-earnings decision window rather than a vague instruction to "monitor confirmation." This should improve selectivity without weakening the five-day earnings prohibition.
+- **Proposed edit to strategy.md (user action required):** Add the following bullet under “Rules you enforce yourself — judgment calls”: **“For a post-earnings entry, wait for the report and regular-session reaction, then require a written confirmation thesis tied to at least two company-specific operating metrics and either maintained/raised guidance or a clearly identified estimate-revision catalyst. If those conditions are not documented by the next trading day, remove the name from the active pipeline rather than carrying an indefinite watchlist.”**
+
+### 4. Next-week idea pipeline
+- **NVDA — Aug. 26 after close:** Q2 earnings (feed EPS estimate $2.01). Watch data-center revenue, Blackwell ramp/supply, China/export-control impact, gross margin and forward demand. Do not establish a fresh pre-report position; consider only a post-report confirmation setup.
+- **CRM — Aug. 26 after close:** Q2 earnings (feed EPS estimate $2.35). Watch revenue/guidance, RPO/current RPO, Data Cloud/AI monetization, operating margin and free cash flow. Post-print only given the binary software-demand and AI-disruption debate.
+- **CRWD — Aug. 26 after close:** Q2 earnings (feed EPS estimate $0.05). Watch recurring-revenue/retention, platform adoption, margin and guidance; CTO-departure execution uncertainty requires a cleaner-than-normal post-print confirmation threshold.
+- **PANW — Sep. 1 after close:** earnings (feed EPS estimate $0.51). Watch billings/RPO, platformization, margin and CyberArk-integration commentary. This is a cyber-sector catalyst worth researching before the report, not a default pre-earnings buy.
+- **AVGO — Sep. 2 after close:** earnings (feed EPS estimate $2.83). Watch AI-semiconductor revenue, custom-accelerator demand, networking, VMware software execution, gross margin and guide. Review only after verifying sector exposure and the market's expectations into the print.
+
+### Proposed catalysts.md additions (user action required; stock-specific only)
+- 2026-08-26 after close: NVDA Q2 earnings; monitor data-center/Blackwell, China exposure, gross margin and guide. Held: no.
+- 2026-08-26 after close: CRM Q2 earnings; monitor RPO, Data Cloud/AI monetization, margin, FCF and guide. Held: no.
+- 2026-08-26 after close: CRWD Q2 earnings; monitor retention/platform adoption, margin, guidance and leadership-transition commentary. Held: no.
+- 2026-09-01 after close: PANW earnings; monitor billings/RPO, platformization, CyberArk integration and guidance. Held: no.
+- 2026-09-02 after close: AVGO earnings; monitor AI/custom silicon, networking, VMware execution and outlook. Held: no.
+## 2026-08-24
+### Pre-market
+Macro context: no binary macro this week. The calendar shows no FOMC, CPI/PPI, or payrolls release within the next seven days (next FOMC Sep. 15–16); risk backdrop is risk_on (VIX 16.0, breadth 55%, 10Y-2Y +0.50). The Aug. 26 AI/software earnings cluster remains the principal company-specific event risk.
+
+- **NVDA** (~$2,000 watchlist; no pre-report purchase): Fiscal Q2 earnings after the close on 2026-08-26 will establish whether Blackwell-led data-center demand and supply execution can exceed elevated expectations despite China/export-control uncertainty.
+  - Why mispriced: Current coverage treats the report as a market-wide AI inflection point and highlights partnership/competitive headlines, but management’s updated quantification of China exposure, Blackwell availability, data-center growth and gross-margin path is not yet known.
+  - What market is missing: The variant view is that non-China hyperscaler demand and Blackwell product mix can remain strong enough to support an upside revenue/guidance outcome, while the real decision variable is whether that strength is already fully embedded in expectations.
+  - Datable catalyst: Fiscal Q2 earnings after close on 2026-08-26; assess data-center revenue, Blackwell ramp and supply, China/export-control impact, gross margin, and forward demand commentary. Consider only a post-report confirmation entry.
+  - Key risk (what makes this wrong): A China-related revenue reset, constrained Blackwell supply, gross-margin dilution, softer hyperscaler spending commentary, or merely good results versus a very high bar could cause a negative reaction.
+  - Sources: https://www.marketwatch.com/story/here-are-two-trades-to-make-ahead-of-a-critical-week-for-markets-as-nvidia-results-and-jackson-hole-loom-8ac3653c?mod=mw_rss_topstories ; https://finance.yahoo.com/markets/stocks/article/this-nvidia-earnings-fact-will-frustrate-you-103234712.html ; https://finance.yahoo.com/technology/ai/articles/nvidia-opens-talks-rebellions-potential-085753173.html
+
+- **CRM** (~$1,750 watchlist; no pre-report purchase): Fiscal Q2 earnings after the close on 2026-08-26 will test whether recurring-revenue/booking durability, Data Cloud and AI monetization can overcome a software-sector valuation range and AI-displacement debate.
+  - Why mispriced: The current framing emphasizes a wider-than-normal expected trading range and broad concerns that AI disrupts incumbent software, which may underweight the differentiating evidence in current RPO, Data Cloud adoption, margins and guidance.
+  - What market is missing: The variant view is that sustained current-RPO growth, credible AI/Data Cloud monetization and continued margin/free-cash-flow execution would demonstrate that AI is an upsell and retention tool rather than solely a disruption risk.
+  - Datable catalyst: Fiscal Q2 earnings after close on 2026-08-26; assess revenue and FY guidance, remaining performance obligations/current RPO, Data Cloud/AI contribution, operating margin and free cash flow. Consider only a post-report confirmation entry.
+  - Key risk (what makes this wrong): Weak bookings/RPO or renewals, unproven AI monetization, a reduced outlook, or cautious enterprise-spending commentary would validate the bearish software narrative.
+  - Sources: https://www.investors.com/research/earnings-preview/nvidia-nvda-stock-earnings-calendar/?src=A00220&yptr=yahoo ; https://finance.yahoo.com/markets/options/articles/salesforce-stock-priced-wider-one-170624804.html ; https://finance.yahoo.com/markets/stocks/articles/why-salesforce-stock-could-pop-151543890.html
+
+Earnings prep: none. The held book (AGG, BLK, COST, JPM, LLY, PEP and V) has no report in the next seven-day earnings feed, so no held-position bull/base/bear preview is required. NVDA has recent Michael Rulli disclosed buys and CRM a recent Maria Elvira Salazar buy; these are secondary corroboration only. CRWD was reviewed, but its Aug. 26 report plus CTO-departure headline and recent sharp volatility do not meet the differentiated long-thesis threshold before earnings. The requested web_search tool is not available in this environment; the listed source URLs are the current scraped-news items reviewed instead.
+## 2026-08-24
+### Execute
+Live open-window account check: equity $54,528.44, cash $38,492.06 and buying power $198,870.09, with seven positions. No buys were submitted. The only current pre-market ideas, NVDA and CRM, are explicitly designated post-report confirmation setups rather than pre-earnings entries; both report after close on Aug. 26 and therefore are not executable today (and are within the two-day earnings blackout). Portfolio snapshot refreshed from the live book.
+## 2026-08-24
+### Midday
+Midday risk scan completed. No positions were down 9% or more from average cost, so no stop-loss liquidation was required. BLK (+15.8% versus cost) and V (+16.9%) qualified as winners; both trailing stops were tightened to 7% to protect gains. V’s 7% trail is synthetic because its fractional share position cannot carry a broker GTC stop. All other positions remain within the loss threshold and below the gain-tightening threshold; no fresh positions were opened.
+## 2026-08-24
+
+### Close
+Day P/L: +$43.75 (+0.08%) versus the execute-time equity snapshot. Top winner: BLK, +$16.67 on the day; top loser: PEP, -$1.57. Watch whether the financial/payment leaders (BLK and V) can retain today’s gains into tomorrow rather than fade as the next session develops. vs SPY since inception: +2.01 pts.
+## 2026-08-25
+### Execute
+Live open-window account check: equity $54,657.80, cash $38,492.06 and buying power $199,232.31, with seven positions. No buys were submitted. The only active pre-market ideas carried forward in the latest research were NVDA and CRM, both expressly designated post-report confirmation setups ahead of Aug. 26 after-close earnings and therefore not executable in this window; the two-day earnings blackout independently rules out new entries. Refreshed portfolio snapshot from the live book.
+## 2026-08-25
+### Midday
+Midday risk scan completed at approximately 17:00 UTC. No holdings were down 9% or more from average cost, so no stop-loss liquidations were required. BLK (+17.2% versus average cost) and V (+17.6%) exceeded the +15% winner threshold; trailing stops were tightened to 7% for both to protect gains. V’s 7% stop is synthetic because the fractional position could not accept a broker GTC trailing stop. All other positions were within the prescribed loss and gain thresholds; no fresh positions were opened.
+### Close
+Day P/L: -$13.59 (-0.02%) versus the execute-time equity of $54,655.50. Top winner: V (+$10.61 in market value); top loser: LLY (-$21.33). Watch tomorrow whether LLY can stabilize after today’s weakness, while V’s strength remains intact. vs SPY since inception: +1.6 pts
+## 2026-08-26
+### Pre-market
+Macro context: no binary macro this week. The calendar’s next FOMC is Sep. 15–16 and the next payrolls release is Sep. 4, both outside the next seven days; no CPI/PPI date is listed within the window. Today’s risk backdrop is risk_on (VIX 15.8, breadth 56%, 10Y-2Y +0.46). Scraped overnight coverage flags the NVDA earnings release alongside inflation/GDP data today, so do not treat the broad tape as a clean single-stock read-through.
+
+- **NVDA** (~$3,000 watchlist; no pre-report purchase): Fiscal Q2 earnings after today’s close will determine whether Blackwell/data-center execution can clear an unusually elevated expectation bar despite China and competitive-custom-chip concerns.
+  - Why mispriced: Prediction-market coverage suggests traders assign very little probability to an earnings miss, while reports note the shares have declined after each of the last four beats; a headline beat alone may therefore be an inadequate benchmark for upside.
+  - What market is missing: The differentiated post-print long case requires evidence that data-center and Blackwell demand, supply availability, gross-margin trajectory and forward guide exceed the already-high bar enough to overcome China exposure and the OpenAI custom-chip headline.
+  - Datable catalyst: Fiscal Q2 earnings after close on 2026-08-26; reassess on 2026-08-27 after management quantifies data-center growth, Blackwell ramp, China/export-control impact, gross margin and outlook.
+  - Key risk (what makes this wrong): A merely in-line guide, China-related demand reset, Blackwell-supply constraint, margin dilution or signs of credible custom-silicon displacement could cause a negative reaction even on an EPS/revenue beat.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/prediction-market-traders-rule-nvidia-103600817.html ; https://finance.yahoo.com/markets/stocks/articles/nvidia-fallen-four-straight-earnings-103457320.html ; https://finance.yahoo.com/technology/ai/articles/openai-says-chip-outperforms-nvidia-101753747.html
+
+- **CRM** (~$2,750 watchlist; no pre-report purchase): Fiscal Q2 earnings after today’s close will test whether enterprise-AI adoption and Data Cloud monetization are producing durable bookings and cash-flow gains rather than simply supporting an already-strong pre-report rally.
+  - Why mispriced: CRM has risen 28% over the past month while options coverage frames a $190–$220 earnings range, leaving the market focused on a binary AI/valuation outcome rather than the operating evidence in current RPO, renewals and margins.
+  - What market is missing: The variant view is that current-RPO strength, demonstrable Data Cloud/AI monetization and continued margin/free-cash-flow delivery can establish AI as a retention and upsell driver, not solely a disruption risk to incumbent software.
+  - Datable catalyst: Fiscal Q2 earnings after close on 2026-08-26; reassess on 2026-08-27 using revenue and guidance, RPO/current RPO, Data Cloud/AI contribution, operating margin and free cash flow.
+  - Key risk (what makes this wrong): Soft bookings/RPO or renewal trends, an unsubstantiated AI-monetization narrative, a guide reduction, or enterprise-spending caution would validate the valuation concern after the pre-report advance.
+  - Sources: https://www.cnbc.com/2026/08/25/2-of-our-software-stocks-face-major-tests-of-whether-their-rallies-are-for-real.html ; https://seekingalpha.com/news/4636728-salesforce-q2-earnings-preview-ai-valuation-in-focus?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://seekingalpha.com/news/4636595-salesforce-options-traders-target-190-220-range-into-earnings?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **PANW** (~$3,000 watchlist; no pre-report purchase): Fiscal Q4 earnings after close on 2026-09-01 are the next datable test of platformization demand, billings/RPO growth and the durability of upward revenue-estimate revisions.
+  - Why mispriced: Recent price-target and revenue-forecast increases show improving expectations, but they do not establish that billings, RPO and forward guidance will validate the higher estimates once results are released.
+  - What market is missing: The post-report variant view is that sustained platform consolidation plus favorable billings/RPO and margin commentary could support further estimate revisions; the recent disclosed Josh Gottheimer purchase is only secondary corroboration, not the thesis.
+  - Datable catalyst: Fiscal Q4 earnings after close on 2026-09-01; reassess on 2026-09-02 for billings, RPO, platformization, operating margin, FY guidance and CyberArk-integration commentary.
+  - Key risk (what makes this wrong): Elevated estimates could leave little tolerance for a modest billings/RPO shortfall, slower platform adoption, integration costs or cautious FY guidance.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/analyst-just-upped-price-target-175916623.html ; https://finance.yahoo.com/markets/stocks/articles/palo-alto-networks-could-worth-131502521.html ; https://seekingalpha.com/news/4636230-palo-alto-networks-in-focus-as-needham-ups-price-target-ahead-of-q4-results?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+Earnings prep: none. The held book (AGG, BLK, COST, JPM, LLY, PEP and V) has no report in the next seven-day earnings feed, so no held-position bull/base/bear scenario is required. NVDA, CRM and PANW are strictly post-earnings-confirmation watchlists; no fresh entry should be taken before their listed reports. The requested web_search tool is unavailable in this environment, so the source links above are the contemporaneous scraped-news items reviewed instead.
+## 2026-08-26
+### Execute
+Live open-window account check: equity $54,634.82, cash $38,492.06 and buying power $199,167.96, with seven positions. No buys were submitted. NVDA and CRM report after today’s close and PANW reports Sep. 1; all three pre-market entries are explicitly post-report-confirmation watchlists, not executable pre-earnings theses. NVDA and CRM are also inside the two-day earnings blackout. Portfolio snapshot refreshed from the live book.
+## 2026-08-26
+### Midday
+Midday risk scan completed at 17:00 UTC. No position was down 9% or more from average cost, so no stop-loss liquidations were required. BLK (+16.9% versus average cost) and V (+17.5%) met the winner threshold; trailing stops were tightened to 7% for both (V is monitored through the synthetic fractional-share trail).
+### Close
+Day P/L: -$4.62 (-0.01%) versus the execute-time equity snapshot. Top winner: V, +$10.45 in market-value change today; top loser: LLY, -$5.81. Watch tomorrow: whether V and BLK can retain their strong gains while LLY stabilizes; avoid treating small end-of-day marks as a signal. vs SPY since inception: +1.45 pts
+## 2026-08-27
+### Execute
+Live open-window account check: equity $54,465.03, cash $38,492.06 and buying power $198,692.55, with seven positions. No buys were submitted. The latest available Pre-market research (Aug. 26) explicitly classifies NVDA and CRM as post-earnings-confirmation watchlists, but it contains no documented post-print operating-metric/reaction assessment or executable five-field thesis for Aug. 27. PANW remains a pre-report, post-results-only watchlist ahead of Sep. 1. Rather than infer results or manufacture a thesis from stale research, all three were skipped. Portfolio snapshot refreshed from the live book.
+## 2026-08-27
+### Close
+Day P/L: -$89.52 (-0.16%) versus the execute-time equity snapshot of $54,502.38. Top winner: AGG, -$0.13 on the day (best relative performer); top loser: BLK, -$30.53. Watch tomorrow: whether the broad late-day weakness in the concentrated equity positions, especially BLK and V, stabilizes or extends and pressures trailing stops. vs SPY since inception: +0.4 pts
+## 2026-08-28
+### Pre-market
+Macro context: U.S. nonfarm payrolls are due Friday, 2026-09-04 at 08:30 ET, within seven days; no FOMC or CPI/PPI release is listed in that window. The latest regime remains risk_on (VIX 15.2, breadth 53%, 10Y-2Y +0.47), but payrolls can reset rate-sensitive and broad-equity risk appetite.
+
+- **NVDA** (~$3,000 candidate, post-earnings confirmation only): The Aug. 26 Q2 release and Aug. 27 market reaction have shifted the setup from a pre-report binary event to confirmation that Blackwell/data-center demand and guidance clear an elevated expectation bar.
+  - Why mispriced: Coverage says the earnings release challenged the bearish AI-demand narrative, but today’s report that Nvidia paused revenue-sharing AI-cloud deals leaves financing quality and the durability of incremental demand insufficiently resolved.
+  - What market is missing: The variant view is that verified hyperscaler demand, Blackwell supply execution and forward data-center commentary can support estimate revisions even as the market separates genuine end demand from vendor-supported cloud capacity.
+  - Datable catalyst: Management/industry follow-through and the next regular-session confirmation window through 2026-09-04; reassess reported data-center growth, Blackwell availability, China exposure, gross margin and any details on AI-cloud partner arrangements.
+  - Key risk (what makes this wrong): The post-earnings move may already discount the good news, while delayed or reduced AI-cloud financing, China restrictions, margin pressure, or a softer Blackwell ramp could reverse the reaction.
+  - Sources: https://www.cnbc.com/2026/08/27/cramer-nvidia-salesforce-earnings-upended-two-bear-narratives.html ; https://seekingalpha.com/news/4637756-nvidia-pauses-revenue-sharing-deals-with-ai-cloud-partners-wsj?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://seekingalpha.com/news/4637778-am-markets-need-to-know-venezuela-weighs-opec-exit-nvidia-pauses-ai-deals-and-more?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **CRM** (~$3,000 candidate, post-earnings confirmation only): The Aug. 26 Q2 report and roughly 20% Aug. 27 rally make the catalyst a test of whether better bookings/AI monetization evidence produces durable estimate revisions rather than a one-day short-covering or valuation reset.
+  - Why mispriced: The sharp rally and commentary that earnings rebutted the SaaS-disruption narrative may cause the market to extrapolate a single report before current-RPO durability, Data Cloud monetization, operating margin and free-cash-flow progression are validated.
+  - What market is missing: The variant view is that credible RPO and AI/Data Cloud conversion can make AI an upsell and retention driver, but entry requires the post-print price action to hold while these operating metrics support revisions.
+  - Datable catalyst: Post-earnings follow-through through 2026-09-04 and the next company disclosures; verify revenue/guidance, current RPO, Data Cloud/AI contribution, operating margin and free cash flow before considering an entry.
+  - Key risk (what makes this wrong): A 20% one-day move may have pulled forward the upside, and weak RPO/renewals, limited monetization proof, softer enterprise spending or guidance skepticism would reassert the software-valuation concern.
+  - Sources: https://www.cnbc.com/2026/08/27/salesforce-stock-soars-on-track-for-second-best-day-ever.html ; https://www.cnbc.com/2026/08/27/cramer-nvidia-salesforce-earnings-upended-two-bear-narratives.html ; https://seekingalpha.com/news/4637517-enterprise-software-stocks-rally-as-salesforce-ceo-says-time-to-stop-saaspocalypse-nonsense?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **AVGO** (~$3,000 watchlist; no pre-report purchase): Fiscal Q3 earnings after the close on 2026-09-02 will test whether custom AI accelerators/networking can substantiate the reported next-$100-billion AI opportunity while VMware software execution supports consolidated margins and cash flow.
+  - Why mispriced: Pre-report stories frame the custom-chip opportunity and OpenAI’s Broadcom-chip comments constructively, but the market has not yet received management’s quantified AI revenue trajectory, customer concentration detail, networking outlook, or VMware contribution.
+  - What market is missing: The variant view is that custom silicon demand can complement rather than merely displace merchant GPUs, with AI networking and VMware cash generation providing a broader earnings engine if management’s guide confirms it.
+  - Datable catalyst: Fiscal Q3 earnings after close on 2026-09-02; reassess 2026-09-03 using AI-semiconductor revenue, custom-accelerator customer commentary, networking demand, gross margin, VMware software results and forward guidance.
+  - Key risk (what makes this wrong): Elevated AI expectations, customer concentration, custom-chip program timing, weaker networking demand, VMware integration friction or gross-margin pressure could make even a headline beat insufficient.
+  - Sources: https://www.cnbc.com/2026/08/25/openai-says-its-broadcom-chip-is-a-big-advance-what-about-nvidia.html ; https://finance.yahoo.com/technology/ai/articles/broadcom-next-100-billion-ai-151558258.html ; https://finance.yahoo.com/markets/stocks/articles/5-reasons-buy-broadcom-stock-174300612.html
+
+Earnings prep: none. None of the held positions (AGG, BLK, COST, JPM, LLY, PEP and V) appears in the next-seven-day earnings feed, so no held-position bull/base/bear scenario is required. NVDA, CRM and AVGO disclosure signals are secondary corroboration only; no politician or 13F signal is treated as an independent catalyst. The requested web_search tool is unavailable in this environment; source URLs above are contemporaneous articles from the scraped-news feed.
+## 2026-08-28
+### Execute
+Live open-window account check: equity $54,465.22, cash $38,492.06 and buying power $198,693.09, with seven existing positions. Submitted two new post-earnings confirmation buys: NVDA $3,000 (13.21 shares estimated at $227.035) and CRM $3,000 (11.84 shares estimated at $253.405). Both use the documented five-field post-print theses and have independent catalysts through Sep. 4; each is within the assertive 6.5% per-buy cap and the two fresh names remain within the daily budget. AVGO was skipped because its Sep. 2 earnings remains a pre-report, post-results-only watchlist and is within the earnings blackout. Post-submission live account showed equity $54,459.93 and buying power $192,687.59; orders remained submitted and were not yet reflected in positions.
+## 2026-08-28
+### Midday
+Risk scan completed. No positions were down 9% or more from average cost, so no stop-loss liquidations were required. BLK (+16.5% vs. cost) and V (+17.5% vs. cost) exceeded the 15% winner threshold; tightened both to 7% trailing stops (V is monitored with a synthetic fractional-share trail). No fresh positions opened.
+## 2026-08-28
+### Close
+Day P/L: -$68.85 (-0.13%) versus the execute-time equity snapshot. Top winner: LLY, +$5.33 in market value (+0.43%). Top loser: CRM, -$39.67 in market value (-1.29%). Watch NVDA tomorrow for follow-through after its 0.73% close-to-close decline; it remains the largest one-day drag after CRM and is below cost. vs SPY since inception: +0.63 pts
+## Weekly review 2026-08-28
+
+### 1. Hit-rate inventory
+- **Ideas reviewed (Aug. 24-28):** NVDA, CRM, PANW and AVGO. NVDA and CRM became actual buys on Aug. 28 ($3,000 each); PANW and AVGO were correctly skipped because their Sep. 1 and Sep. 2 reports, respectively, remained binary pre-earnings events under the post-report-only rule. No other fresh setups had a sufficiently documented five-field catalyst thesis.
+- **Mark-to-market at Friday close:** CRM was +$37.53 (+1.25% on ~$3,000 cost) and NVDA was -$123.25 (-4.11%). Both are too newly opened to call resolved and both remain inside the 12% trailing-stop / -9% loss discipline. The seven pre-existing holdings were mixed: BLK, JPM and V had material open gains; AGG, COST, LLY and PEP were modestly negative.
+- **Hard performance anchor:** Since inception, equity is $54,410.89 versus $49,655.29 at inception: bot return +9.58% versus SPY +8.95%, or **+0.63 percentage point alpha**. This is not a weekly P&L calculation. The performance feed does not provide a weekly realized-P&L slice, and the reviewed five-day ledger shows no closed lots this week, so no weekly realized return is inferred.
+- **Quality of realized record:** Across 334 closed lots, hit rate is 24.6%, profit factor 0.85, and realized P&L is -$264.90. Average win is +$18.57 (+0.79%) versus average loss -$7.10 (-0.41%). The very low hit rate and sub-1.0 profit factor mean the positive account-level alpha is currently being carried by open-position gains rather than demonstrated repeatable realized-trade economics. Politician-attributed lots have +$505.69 P&L across 14 lots, while unattributed lots have -$770.59 across 320; disclosures remain corroboration, not standalone entry signals.
+
+### 2. Thesis versus reality / exits
+- **This week:** No closed positions appear in the Aug. 24-28 activity, so there are no weekly exits to label as premature stops or genuine thesis breaks. The week was primarily disciplined event filtering: avoiding pre-report NVDA/CRM and keeping PANW/AVGO out ahead of their reports.
+- **NVDA:** The Aug. 26 earnings catalyst did fire in the sense that coverage described the release as challenging the bearish AI-demand narrative, but Friday’s entry has immediately traded below cost. The remaining thesis is not a headline beat; it is evidence that Blackwell demand/supply, gross margin and AI-cloud financing quality can sustain revisions through Sep. 4. A trailing-stop exit, if reached, should be classified as a failed post-report follow-through rather than a premature exit unless the operating evidence remains intact and the broad tape alone causes the decline.
+- **CRM:** The Aug. 26 report and roughly 20% reaction did fire as an upside catalyst, but the position was deliberately entered only after the print and is only modestly above cost. The key unresolved question is whether RPO, AI/Data Cloud monetization, margin and FCF evidence translate into durable revisions rather than a one-day valuation reset. No conclusion should be drawn from one session.
+- **Relevant cumulative exit audit:** The recent closed-lot feed lists GE (-1.83%), AMD (-4.70%) and two UNH lots (-5.64% and -1.71%) as synthetic trailing-stop exits, plus HD (+8.85%) as a 7% peak-to-trough trailing-stop gain. These are risk-rule exits, not automatically fundamental thesis breaks. By contrast, the worst closed trade was PFE (-$241.67, -9.67%) on a mandated midday loss exit: that was genuine price/thesis invalidation under the rules. The best was PANW (+$693.54, +30.10%) captured by a trailing stop after a 10% retreat from peak, demonstrating that trailing stops can preserve a large catalyst winner rather than merely cut losses.
+
+### 3. Process gap and one proposed strategy change
+**Finding:** The present record has 334 closed lots, a 24.6% hit rate and 0.85 profit factor despite positive account-level alpha. The principal process gap is holding/monitoring too many short-lived, loosely confirmed post-event trades relative to the evidence needed for a durable revision thesis. This week improved by waiting for earnings, but the NVDA and CRM entries were still taken before documenting the actual reported operating metrics and a full-session confirmation.
+
+**Concrete proposed diff to strategy.md (one change):** Add under “Rules you enforce yourself — judgment calls”:
+> “For a post-earnings confirmation entry, document at least two reported operating metrics versus the stated thesis (for example revenue/guidance plus RPO, margin, or segment growth) and wait for one full regular-session close after the report. Do not buy solely on a headline price reaction or media characterization.”
+
+This would have made Aug. 27 the explicit verification day for NVDA/CRM and Sep. 2-3 the verification windows for PANW/AVGO. It narrows entries without changing hard stops or trying to optimize around them.
+
+### 4. Next-week idea pipeline
+- **PANW — Sep. 1 after close:** Watch platformization demand, billings/RPO, margin, FY guidance and CyberArk integration. Post-report only; enter only if reported metrics and the next session confirm revisions. Key risk: elevated expectations make a modest billings/RPO miss consequential.
+- **AVGO — Sep. 2 after close:** Watch quantified AI-semiconductor revenue, custom-accelerator customer/timing detail, networking demand, VMware results, gross margin and guidance. Post-report only. Key risk: AI/custom-silicon expectations and customer concentration may already be fully reflected.
+- **SNOW — Sep. 2 after close:** Monitor product revenue/RPO, consumption trends, remaining performance obligations, margin and FY guide. Build a thesis only after the report; no pre-report position. Key risk: consumption volatility and valuation sensitivity to any guide shortfall.
+- **ORCL — Sep. 8 (time not specified by feed):** Watch cloud infrastructure bookings/RPO, hyperscaler/AI capacity commitments, capex and margin/cash-flow implications. Post-report confirmation candidate. Key risk: capex intensity or cloud-backlog conversion may not support the AI narrative.
+- **NVDA / CRM — through Sep. 4:** Existing positions, not fresh pipeline names. Audit their post-earnings follow-through against the stated operating metrics and payrolls-related broad-tape risk before adding; do not average down.
+
+### 5. Catalysts.md additions proposed (stock-specific only)
+- **PANW:** Sep. 1, 2026 after close — fiscal Q4 earnings; track billings/RPO, platformization demand, operating margin, FY guidance and CyberArk integration commentary.
+- **AVGO:** Sep. 2, 2026 after close — fiscal Q3 earnings; track AI semiconductor/custom-accelerator revenue, networking, VMware performance, gross margin and forward guide.
+- **SNOW:** Sep. 2, 2026 after close — earnings; track product revenue, consumption, RPO, margins and guidance.
+- **ORCL:** Sep. 8, 2026 (time TBD) — earnings; track OCI growth/backlog, AI capacity commitments, capex, margins and guidance.
+
+### Proposed strategy.md edits (user-applied; maximum three)
+1. Add the post-earnings operating-metric and full-session-close confirmation rule stated in Section 3.
+2. No other strategy edits proposed this week; preserve hard loss and trailing-stop discipline while collecting evidence on whether the confirmation rule improves the realized hit rate and profit factor.
+## 2026-08-31
+### Execute
+Live market-open check: equity $54,364.08, cash $32,501.58, buying power $191,221.31, and nine positions. No purchases were submitted. The latest documented Pre-market ideas are dated Aug. 28: NVDA and CRM were already bought and the plan explicitly says not to average down; PANW, AVGO, and SNOW remain post-earnings-only candidates whose required results/operating-metric and full-session-confirmation research is absent from today’s log; ORCL’s Sep. 8 report remains a pre-report watchlist. Skipped rather than manufacture an executable five-field thesis from stale research. Portfolio snapshot refreshed from the live book.
+## 2026-08-31
+### Midday
+Risk scan completed. No position was down 9% or more from average cost, so no stop-loss liquidation was required. Visa (V) was up approximately 16.8% from average cost and its trailing stop was tightened to 7%; because the holding is fractional, this is monitored as a bot-side synthetic trailing stop. No fresh positions were opened.
+## 2026-08-31
+### Close
+Day P/L: -$30.68 (-0.06%) versus the execute-time portfolio snapshot. Top winner: NVDA, +$7.86 in market-value change; top loser: CRM, -$47.48. Watch tomorrow: PANW earnings after the close and whether CRM’s weakness persists while NVDA holds its post-earnings follow-through. vs SPY since inception: -0.75 pts
+## 2026-09-01
+### Pre-market
+Macro context: U.S. nonfarm payrolls are due Friday, 2026-09-04 at 08:30 ET, within seven days; no FOMC or CPI/PPI release is listed in that window. This is a broad-beta and rate-sensitivity event for the whole book, so avoid interpreting a post-earnings one-day move as solely company-specific.
+
+- **PANW** (~$3,500 candidate; post-earnings confirmation only): Fiscal Q4 earnings after the close on 2026-09-01 are a test of whether platformization demand translates into billings/RPO and guidance strong enough to clear an explicitly elevated valuation bar.
+  - Why mispriced: Pre-report coverage frames a higher bar around AI and valuation, while the favorable security-group momentum does not by itself establish that PANW can deliver the billings, RPO and forward outlook needed for renewed estimates.
+  - What market is missing: The differentiated post-report case is that platform consolidation, favorable billings/RPO and operating-margin execution can produce durable revisions, with the disclosed Gottheimer purchase only secondary corroboration rather than a catalyst.
+  - Datable catalyst: Fiscal Q4 earnings after close on 2026-09-01; evaluate on 2026-09-02 after one full regular-session close using billings, RPO, platformization, operating margin, FY guidance and CyberArk-integration commentary.
+  - Key risk (what makes this wrong): A modest billings/RPO or guidance shortfall, slower consolidation, integration costs, or the Sep. 4 payrolls tape could overwhelm otherwise adequate headline results.
+  - Sources: https://seekingalpha.com/news/4638333-palo-alto-networks-q4-earnings-face-a-higher-bar-ai-vs-valuation?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news ; https://www.cnbc.com/2026/08/30/here-are-the-3-big-things-were-watching-in-the-stock-market-in-the-week-ahead.html ; https://finance.yahoo.com/markets/stocks/articles/palo-alto-networks-stock-surged-204134192.html
+
+- **AVGO** (~$3,500 candidate; post-earnings confirmation only): Fiscal Q3 earnings after the close on 2026-09-02 will quantify whether custom AI accelerators, networking and VMware private-cloud execution can support a broader earnings engine than the current AI narrative implies.
+  - Why mispriced: Pre-report articles emphasize a large AI opportunity and options positioning, but management has not yet supplied the required current-period AI revenue, customer/timing, networking, margin and VMware evidence to validate those expectations.
+  - What market is missing: The variant view is that custom silicon can complement merchant GPUs while AI networking and VMware cash generation diversify the earnings base, provided the guide and segment details confirm conversion rather than aspiration; the Taylor disclosure is only corroborative.
+  - Datable catalyst: Fiscal Q3 earnings after close on 2026-09-02; evaluate on 2026-09-03 after one full regular-session close using AI-semiconductor revenue, custom-accelerator timing/customer commentary, networking demand, VMware results, gross margin and guidance.
+  - Key risk (what makes this wrong): Elevated AI expectations, customer concentration, delayed custom-chip programs, weak networking or VMware results, margin pressure, or payrolls-driven derisking could make a headline beat insufficient.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/16-billion-reasons-pay-attention-172350015.html ; https://www.cnbc.com/2026/08/31/broadcom-reports-earnings-this-week-mike-khouw-says-this-trade-could-be-a-winner.html ; https://seekingalpha.com/news/4638256-broadcom-focuses-on-private-ai-cloud-agentic-control-at-vmware-explore?utm_source=feed_news_all&utm_medium=referral&feed_item_type=news
+
+- **SNOW** (~$3,500 candidate; post-earnings confirmation only): Earnings after the close on 2026-09-02 will test whether AI-agent-driven data consumption supports product-revenue/RPO growth and guidance sufficiently to justify the stock’s nearly 50% 2026 advance.
+  - Why mispriced: The bullish AI-data-demand narrative and sizeable year-to-date gain leave little room for a guide that merely meets expectations, while reported short interest indicates a material opposing view on the sustainability of consumption growth.
+  - What market is missing: The post-report variant case requires product revenue, consumption trends, RPO and margin/guide evidence showing AI workloads convert to durable paid usage rather than temporarily lifting attention without improved growth durability.
+  - Datable catalyst: Earnings after close on 2026-09-02; evaluate on 2026-09-03 after one full regular-session close using product revenue, consumption, RPO, margins and FY guidance.
+  - Key risk (what makes this wrong): Consumption volatility, a high valuation, weak RPO or guidance, insufficient AI monetization proof, or Sep. 4 payrolls risk-off reaction could invalidate the post-report follow-through setup.
+  - Sources: https://finance.yahoo.com/markets/stocks/articles/snowflake-nearly-50-2026-short-134000649.html ; https://www.investors.com/research/earnings-preview/dell-stock-earnings-snowflake-palo-alto-networks-software-earnings/?src=A00220&yptr=yahoo ; https://finance.yahoo.com/markets/stocks/articles/snowflake-stock-fans-prepare-september-175009366.html
+
+Earnings prep: none. The current held book (AGG, BLK, COST, CRM, JPM, NVDA, PEP and V) has no report in the next-seven-day earnings feed, so no held-position bull/base/bear scenario is required. PANW, AVGO and SNOW are all explicitly post-results-only candidates, not pre-earnings entries. The requested web_search tool is unavailable in this environment; the linked contemporaneous scraped-news sources above were reviewed in its place.
+## 2026-09-01
+### Execute
+Live market-open account check: equity $54,282.98, cash $33,717.59 and buying power $192,453.46, with eight positions. No purchases were submitted. PANW reports after today’s close, while AVGO and SNOW report after Sep. 2 close; all three documented pre-market ideas are explicitly post-earnings, full-session-confirmation candidates and therefore have no executable entry thesis today. Existing CRM and NVDA were not increased: the pre-market plan does not authorize averaging down, and no new documented catalyst supports a top-up. Portfolio snapshot refreshed from the live book.
+## 2026-09-01
+### Midday
+Risk scan completed. No positions were down 9% or more from average cost, so no stop-loss liquidations were required. Visa (V) was up approximately 15.3% from average cost; its trailing stop was tightened to 7% to help protect gains. No fresh positions were opened.
+## 2026-09-01
+
+### Close
+Day P/L: -$42.45 (-0.08%) versus the execute-time equity snapshot. Top winner: CRM (+$23.62 in market value); top loser: NVDA (-$26.42). Watch tomorrow: whether NVDA’s weakness persists and broadens across AI/semiconductors despite the risk-on backdrop. vs SPY since inception: +1.3 pts
