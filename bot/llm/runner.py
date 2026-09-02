@@ -147,12 +147,14 @@ def run_routine(routine: str) -> int:
     user_prompt = prompts.user_prompt_for(routine)
     messages: list[dict] = [{"role": "user", "content": user_prompt}]
 
-    local_tools = tools.tools_for_routine(routine)
-    # Codex/Plus OAuth path has no server-side web_search tool; surface that
-    # difference to the model via the prompt (handled in prompts.py) rather
-    # than wiring the SDK to a no-op.
+    # Anthropic has a native server-side web_search; every other provider
+    # gets the registry's client-side fallback (Google News RSS). Never both —
+    # two same-named tools in one request is a 400.
     enable_web_search = (
         provider == "anthropic" and routine in {"premarket", "weekly_review"}
+    )
+    local_tools = tools.tools_for_routine(
+        routine, exclude=("web_search",) if enable_web_search else ()
     )
 
     if provider == "codex_oauth":
@@ -262,6 +264,10 @@ def run_routine(routine: str) -> int:
                         )
                     result = tools.handler_for(tname)(targs)
                     result_str = _jsonify(result)
+                    if tname == "web_search":
+                        # Client-side searches land in the same ledger column
+                        # Anthropic's server tool reports via turn.web_search_calls.
+                        usage["web_search"] += 1
                     tool_results.append({
                         "type": "tool_result",
                         "tool_use_id": tu.get("id"),

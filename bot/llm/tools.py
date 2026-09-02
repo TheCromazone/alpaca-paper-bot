@@ -32,17 +32,18 @@ from sqlalchemy import String as SAString, cast, desc, func, select
 
 from bot.alpaca_client import AlpacaClient
 from bot.config import (
-    LLM_MAX_NEW_POSITIONS_PER_DAY,
     LLM_MAX_POSITION_PCT,
     LLM_MAX_POSITIONS,
     LLM_MAX_TOOL_RESULT_NEWS,
     LLM_MAX_TOOL_RESULT_SIGNALS,
+    LLM_MAX_TOOL_RESULT_WEB,
     LLM_MEMORY_READ_MAX_CHARS,
     LLM_MIN_THESIS_CHARS,
     LLM_TRAILING_STOP_MAX,
     LLM_TRAILING_STOP_MIN,
-    LLM_TRAILING_STOP_PCT,
     LLM_WASH_TRADE_LOOKBACK_DAYS,
+    LLM_WEB_SEARCH_DAILY_CAP,
+    LLM_WEB_SEARCH_TIMEOUT_SECONDS,
     settings,
 )
 from bot.db import (
@@ -60,6 +61,7 @@ from bot.performance import (
     realized_performance,
     signal_attribution,
 )
+from bot.risk import AllocationContext, appetite_profile, assess_llm_buy
 from bot.signals import earnings as earnings_mod
 from bot.signals import regime as regime_mod
 
@@ -104,11 +106,11 @@ def _require_pos_float(args: dict, key: str) -> float:
     return f
 
 
-def _portfolio_snapshot() -> dict:
+def _portfolio_snapshot(client: AlpacaClient | None = None) -> dict:
     """Live Alpaca state — equity, cash, positions. Used by tools AND by
     validators that need a fresh read (e.g. place_buy re-queries just before
     submitting so stale locals can't slip an oversized order past)."""
-    c = _alpaca()
+    c = client or _alpaca()
     acct = c.account()
     positions = c.positions()
     return {
@@ -155,16 +157,22 @@ def _new_position_buys_today() -> int:
     return new_count
 
 
-def _cancel_open_orders_for(symbol: str, *, side: str | None = None) -> int:
+def _cancel_open_orders_for(
+    symbol: str,
+    *,
+    side: str | None = None,
+    client: AlpacaClient | None = None,
+    open_orders: list[dict] | None = None,
+) -> int:
     """Cancel all open Alpaca orders on ``symbol`` (optionally filtered by
     side). Returns count of orders cancelled. This is the fix for last
     week's 44% rejection rate — the quant strategy kept submitting orders
     that conflicted with already-open orders, and Alpaca rejected them as
     potential wash trades.
     """
-    c = _alpaca()
+    c = client or _alpaca()
     cancelled = 0
-    for o in c.open_orders():
+    for o in open_orders if open_orders is not None else c.open_orders():
         if o["symbol"].upper() != symbol.upper():
             continue
         if side and o["side"].lower() != side.lower():
@@ -172,6 +180,28 @@ def _cancel_open_orders_for(symbol: str, *, side: str | None = None) -> int:
         if c.cancel_order_by_id(o["id"]):
             cancelled += 1
     return cancelled
+
+
+def _assert_no_open_same_side_order(
+    symbol: str, side: str, open_orders: list[dict]
+) -> None:
+    """Reject duplicate submissions while an order is already working.
+
+    The model can retry a tool call after a slow response. Without this guard,
+    two same-side orders may be accepted before the first fill reaches the
+    positions snapshot, bypassing the intended post-trade caps.
+    """
+    matches = [
+        order for order in open_orders
+        if order["symbol"].upper() == symbol.upper()
+        and order["side"].lower() == side.lower()
+    ]
+    if matches:
+        ids = ", ".join(str(order["id"]) for order in matches[:3])
+        raise ToolError(
+            f"open {side} order already exists for {symbol} ({ids}); "
+            "refusing a duplicate submission"
+        )
 
 
 def _recent_opposite_trade(ticker: str, side: str) -> Trade | None:
@@ -412,7 +442,8 @@ def _h_set_trailing_stop(args: dict) -> dict:
             f"trail_percent {trail} outside [{LLM_TRAILING_STOP_MIN}, "
             f"{LLM_TRAILING_STOP_MAX}]"
         )
-    snap = _portfolio_snapshot()
+    c = _alpaca()
+    snap = _portfolio_snapshot(c)
     pos = next((p for p in snap["positions"] if p["ticker"] == symbol), None)
     if pos is None:
         raise ToolError(f"no open position in {symbol}; cannot attach stop")
@@ -421,14 +452,14 @@ def _h_set_trailing_stop(args: dict) -> dict:
     with SessionLocal.begin() as s:
         row = s.get(Position, symbol)
         if row and row.stop_order_id:
-            _alpaca().cancel_order_by_id(row.stop_order_id)
+            c.cancel_order_by_id(row.stop_order_id)
             row.stop_order_id = None
 
     if settings.dry_run:
         oid = f"DRY-STOP-{uuid.uuid4().hex[:8]}"
     else:
         try:
-            oid = _alpaca().submit_trailing_stop(symbol, pos["qty"], trail)
+            oid = c.submit_trailing_stop(symbol, pos["qty"], trail)
         except Exception as exc:
             if "fractional" not in str(exc).lower():
                 raise
@@ -593,20 +624,26 @@ def _h_place_buy(args: dict) -> dict:
     _check_earnings_blackout(symbol)
 
     # Re-query portfolio *right now* to avoid stale-local caps.
-    snap = _portfolio_snapshot()
+    snap = _portfolio_snapshot(c)
     equity = snap["equity"]
     if equity <= 0:
         raise ToolError("Alpaca reports equity <= 0; refusing to trade")
 
-    # Regime-aware sizing: risk_off halves the per-position cap (2.5% of
-    # equity instead of 5%) and tightens the fresh-name cap to 1/day below.
-    # Enforced here — not in prompts — per the trust-boundary rule.
+    # Appetite + regime sizing. The dashboard dial scales the base 5% cap
+    # (0.5×–1.6× per LLM_RISK_APPETITE_PROFILES); a risk_off regime then
+    # halves whatever the dial allows — the dial cannot override the regime
+    # brake. Enforced here — not in prompts — per the trust-boundary rule.
+    appetite = appetite_profile()
     regime_label = _current_regime_label()
     risk_off = regime_label == "risk_off"
-    max_position_pct = LLM_MAX_POSITION_PCT / 2 if risk_off else LLM_MAX_POSITION_PCT
+    max_position_pct = LLM_MAX_POSITION_PCT * appetite["position_pct_mult"]
+    if risk_off:
+        max_position_pct /= 2
     max_notional = equity * max_position_pct
     if notional > max_notional + 0.01:
-        cap_note = " — regime is risk_off, which halves the normal 5% cap" if risk_off else ""
+        cap_note = f" — appetite dial is {appetite['label']} ({appetite['level']:+d})"
+        if risk_off:
+            cap_note += "; regime is risk_off, which halves the dial's cap"
         raise ToolError(
             f"notional ${notional:.2f} exceeds {max_position_pct:.1%} cap "
             f"${max_notional:.2f} (equity ${equity:.2f}){cap_note}"
@@ -631,15 +668,38 @@ def _h_place_buy(args: dict) -> dict:
                 f"${post_mv:.2f}, exceeding {max_position_pct:.1%} cap ${max_notional:.2f}"
             )
 
+    # Portfolio-level caps. Alpaca buying power can include margin, so the
+    # per-position check above is not enough on its own.
+    assessment = assess_llm_buy(
+        AllocationContext(
+            equity=equity,
+            cash=snap["cash"],
+            buying_power=snap["buying_power"],
+            current_positions={
+                ticker: position["market_value"] for ticker, position in held.items()
+            },
+        ),
+        symbol,
+        notional,
+        max_position_pct=max_position_pct,
+        max_positions=LLM_MAX_POSITIONS,
+    )
+    if not assessment.allowed:
+        raise ToolError("; ".join(assessment.violations))
+
     # Daily fresh-name cap. After last week's quant strategy did 579 trades
     # in 8 days on 3 tickers, we're forcing patience: at most N truly new
     # tickers per day, regardless of conviction. Adds (top-ups) don't count.
-    # risk_off tightens the cap to 1 fresh name/day.
+    # The appetite dial sets N (1–4); risk_off clamps it back to 1/day.
     if is_new_name:
-        max_new_today = 1 if risk_off else LLM_MAX_NEW_POSITIONS_PER_DAY
+        max_new_today = 1 if risk_off else appetite["max_new_per_day"]
         new_today = _new_position_buys_today()
         if new_today >= max_new_today:
-            cap_note = " — regime is risk_off, which caps fresh names at 1/day" if risk_off else ""
+            cap_note = (
+                " — regime is risk_off, which caps fresh names at 1/day"
+                if risk_off
+                else f" at appetite {appetite['label']} ({appetite['level']:+d})"
+            )
             raise ToolError(
                 f"already opened {new_today} new positions today (cap "
                 f"{max_new_today}{cap_note}); save other ideas for tomorrow"
@@ -657,7 +717,11 @@ def _h_place_buy(args: dict) -> dict:
     # buy. Last week's quant strategy hit a 44% Alpaca rejection rate from
     # exactly this collision (e.g. an open sell limit at $99.44 made a buy
     # at $99.94 a wash-trade per Alpaca). One pre-cancel call ends it.
-    cancelled = _cancel_open_orders_for(symbol, side="sell")
+    open_orders = c.open_orders()
+    _assert_no_open_same_side_order(symbol, "buy", open_orders)
+    cancelled = _cancel_open_orders_for(
+        symbol, side="sell", client=c, open_orders=open_orders
+    )
     if cancelled:
         logger.info("place_buy {}: pre-cancelled {} open sell order(s)", symbol, cancelled)
 
@@ -687,7 +751,7 @@ def _h_place_buy(args: dict) -> dict:
         # routine's 7%-from-cost rule serves as the safety net while we
         # decide whether to track stops in our own DB.
         try:
-            stop_id = c.submit_trailing_stop(symbol, qty, LLM_TRAILING_STOP_PCT)
+            stop_id = c.submit_trailing_stop(symbol, qty, appetite["trailing_stop_pct"])
         except Exception as exc:
             logger.warning(
                 "place_buy {}: parent filled (id={}) but trailing stop failed: {}",
@@ -719,10 +783,13 @@ def _h_place_buy(args: dict) -> dict:
         pos_row = s.get(Position, symbol)
         if pos_row is not None:
             pos_row.stop_order_id = stop_id
+            # Record the appetite-scaled trail so the synthetic-stop engine
+            # honors it instead of the 10% default when the broker stop fails.
+            pos_row.trail_pct = appetite["trailing_stop_pct"]
 
     _append_trade_log(
         f"- {now_iso} | BUY  {symbol:6s} qty={qty:>10.4f} @ ~${mid:>8.2f} "
-        f"notional=${notional:>8.2f} stop=10%  thesis: {thesis}"
+        f"notional=${notional:>8.2f} stop={appetite['trailing_stop_pct']:.0%}  thesis: {thesis}"
     )
     logger.info("LLM buy {}: qty={} notional=${:.2f} dry_run={}", symbol, qty, notional, settings.dry_run)
     return {
@@ -740,7 +807,11 @@ def _h_place_sell(args: dict) -> dict:
     qty_raw = args.get("qty", "all")
     reason = _require_str(args, "reason", min_len=LLM_MIN_THESIS_CHARS)
 
-    snap = _portfolio_snapshot()
+    c = _alpaca()
+    if not c.market_is_open():
+        raise ToolError("market is closed; sells can only be placed during regular session")
+
+    snap = _portfolio_snapshot(c)
     held = {p["ticker"]: p for p in snap["positions"]}
     if symbol not in held:
         raise ToolError(f"no position in {symbol}; nothing to sell")
@@ -756,20 +827,19 @@ def _h_place_sell(args: dict) -> dict:
         if qty <= 0 or qty > live_qty + 1e-6:
             raise ToolError(f"qty {qty} outside valid range (0, {live_qty}]")
 
-    # Wash-trade window.
-    recent = _recent_opposite_trade(symbol, side="sell")
-    if recent is not None:
-        raise ToolError(
-            f"recent buy on {symbol} at {recent.submitted_at.isoformat()} "
-            f"is within {LLM_WASH_TRADE_LOOKBACK_DAYS}-day wash window; skip"
-        )
-
-    c = _alpaca()
+    # Never let a recent buy prevent a risk-reducing exit. Alpaca's wash-
+    # trade rejection is caused by simultaneously open opposite-side orders,
+    # which we cancel below; a completed buy must not disable the midday stop
+    # loss for three days. The lookback remains enforced on re-entry buys.
 
     # Cancel any open buy orders on this symbol (e.g. a stale dip-add limit
     # from a prior routine) before submitting the sell — same wash-trade
     # rejection mitigation as place_buy.
-    cancelled = _cancel_open_orders_for(symbol, side="buy")
+    open_orders = c.open_orders()
+    _assert_no_open_same_side_order(symbol, "sell", open_orders)
+    cancelled = _cancel_open_orders_for(
+        symbol, side="buy", client=c, open_orders=open_orders
+    )
     if cancelled:
         logger.info("place_sell {}: pre-cancelled {} open buy order(s)", symbol, cancelled)
 
@@ -782,7 +852,11 @@ def _h_place_sell(args: dict) -> dict:
             pos_row.stop_order_id = None
 
     quotes = c.latest_quotes([symbol])
-    mid = quotes.get(symbol) or 0.0
+    # Preserve a trustworthy audit price when the quote feed has a transient
+    # gap. The positions snapshot was fetched immediately before this call.
+    mid = quotes.get(symbol) or held[symbol].get("market_price") or 0.0
+    if mid <= 0:
+        raise ToolError(f"no live or position price for {symbol}; refusing to submit sell")
     notional = qty * mid
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -824,6 +898,67 @@ def _h_place_sell(args: dict) -> dict:
 # ---------------------------------------------------------------------------
 
 ALL_ROUTINES = ("premarket", "execute", "midday", "close", "weekly_review")
+
+
+# ---------------------------------------------------------------------------
+# Client-side web_search — Google News RSS
+# ---------------------------------------------------------------------------
+# Anthropic exposes web_search as a server-side tool; the codex_oauth path has
+# no equivalent, so premarket's "search for overnight catalysts" step silently
+# did nothing for months (no web_search in any tool trace). Google News RSS is
+# keyless and stable; feedparser is already a dependency of bot/news.
+# ponytail: news-only search. Add a general engine if the model needs
+# non-news pages (filings, PDUFA calendars).
+
+_web_search_uses: dict[str, int] = {}  # UTC date -> successful searches today
+
+
+def _web_search_google_news(query: str, max_results: int) -> list[dict]:
+    import feedparser
+    import requests
+    from urllib.parse import quote_plus
+
+    resp = requests.get(
+        "https://news.google.com/rss/search?q=" + quote_plus(query)
+        + "&hl=en-US&gl=US&ceid=US:en",
+        headers={"User-Agent": "Mozilla/5.0"},
+        timeout=LLM_WEB_SEARCH_TIMEOUT_SECONDS,
+    )
+    resp.raise_for_status()
+    feed = feedparser.parse(resp.content)
+    out: list[dict] = []
+    for e in feed.entries[:max_results]:
+        item = {"title": (e.get("title") or "")[:200], "url": e.get("link") or ""}
+        if e.get("published"):
+            item["published"] = e["published"]
+        src = e.get("source")
+        if src and src.get("title"):
+            item["source"] = src["title"]
+        out.append(item)
+    return out
+
+
+def _h_web_search(args: dict) -> dict:
+    query = _require_str(args, "query", min_len=3)
+    if len(query) > 200:
+        raise ToolError("query too long (max 200 chars)")
+    today = datetime.now(timezone.utc).date().isoformat()
+    used = _web_search_uses.get(today, 0)
+    if used >= LLM_WEB_SEARCH_DAILY_CAP:
+        raise ToolError(
+            f"web_search daily cap reached ({LLM_WEB_SEARCH_DAILY_CAP}); "
+            "use get_recent_news for the rest of today"
+        )
+    try:
+        results = _web_search_google_news(query, LLM_MAX_TOOL_RESULT_WEB)
+    except Exception as exc:
+        raise ToolError(f"web_search failed ({exc.__class__.__name__}); try get_recent_news")
+    _web_search_uses[today] = used + 1
+    return {
+        "query": query,
+        "results": results,
+        "searches_left_today": LLM_WEB_SEARCH_DAILY_CAP - used - 1,
+    }
 
 
 @dataclass
@@ -934,6 +1069,25 @@ def _build_registry() -> dict[str, ToolSpec]:
             },
             handler=_h_get_recent_news,
             routines=frozenset({"premarket", "execute", "weekly_review"}),
+        ),
+        "web_search": ToolSpec(
+            definition={
+                "name": "web_search",
+                "description": (
+                    "Search recent news headlines (Google News) for catalysts "
+                    "our scraped feed may lack — macro events, earnings "
+                    "reactions, FDA/regulatory dates. Returns title, source, "
+                    "URL, published time. Capped per day; vary queries and "
+                    "spend searches on what get_recent_news can't tell you."
+                ),
+                "input_schema": {
+                    "type": "object",
+                    "properties": {"query": {"type": "string", "minLength": 3, "maxLength": 200}},
+                    "required": ["query"],
+                },
+            },
+            handler=_h_web_search,
+            routines=frozenset({"premarket", "weekly_review"}),
         ),
         "get_recent_signals": ToolSpec(
             definition={
@@ -1071,12 +1225,14 @@ def _build_registry() -> dict[str, ToolSpec]:
             definition={
                 "name": "place_buy",
                 "description": (
-                    "Open or add to a position. Enforces 5% equity cap, "
-                    "25-position max, wash-trade window, and auto-attaches "
-                    "a 10% trailing stop. Thesis must be ≥20 chars. Extra "
-                    "hard rules: in a risk_off regime the cap halves to 2.5% "
-                    "and only 1 fresh name/day is allowed; buys are rejected "
-                    "within 2 days of the symbol's earnings report."
+                    "Open or add to a position. Size cap, fresh-names/day, "
+                    "and the auto-attached trailing stop scale with the "
+                    "user's risk-appetite dial (see system prompt for "
+                    "today's numbers). Hard rules regardless of dial: "
+                    "25-position max, wash-trade window, 2-day earnings "
+                    "blackout, and a risk_off regime halves the size cap "
+                    "and clamps fresh names to 1/day. Thesis must be "
+                    "≥120 chars."
                 ),
                 "input_schema": {
                     "type": "object",
@@ -1123,13 +1279,17 @@ def _build_registry() -> dict[str, ToolSpec]:
 REGISTRY: dict[str, ToolSpec] = _build_registry()
 
 
-def tools_for_routine(routine: str) -> list[dict]:
-    """Return the list of tool definitions the Anthropic API should see for
-    this routine. ``web_search`` is added by the runner as a server tool —
-    not in this registry because its handler lives on Anthropic's side."""
+def tools_for_routine(routine: str, exclude: Iterable[str] = ()) -> list[dict]:
+    """Return the list of tool definitions the model should see for this
+    routine. ``exclude`` lets the runner drop the client-side ``web_search``
+    when the provider supplies a same-named server tool (Anthropic)."""
     if routine not in ALL_ROUTINES:
         raise KeyError(f"unknown routine: {routine}")
-    return [spec.definition for spec in REGISTRY.values() if routine in spec.routines]
+    skip = set(exclude)
+    return [
+        spec.definition for name, spec in REGISTRY.items()
+        if routine in spec.routines and name not in skip
+    ]
 
 
 def handler_for(name: str) -> Callable[[dict], dict]:

@@ -31,10 +31,34 @@ import json
 from typing import Any
 
 import codex_auth  # noqa: F401  — side-effect: patches openai SDK at import
-from openai import OpenAI
+from openai import AuthenticationError, OpenAI
 
 from bot.config import settings
 from bot.llm.anthropic_client import Turn  # reuse dataclass — same shape
+
+
+def force_token_refresh() -> None:
+    """Refresh the cached Codex OAuth token via codex_auth's own machinery.
+
+    codex_auth only auto-refreshes when the *locally cached* expiry passes
+    (patch.py ``_ensure_valid_auth``). When the server invalidates a token
+    before that date, every call 401s with ``token_expired`` until the cached
+    expiry — Aug-12/13 lost both execute routines this way. Deliberately never
+    falls back to ``authenticate()``: that opens an interactive browser flow
+    which would hang the headless scheduler.
+    """
+    from codex_auth.auth import refresh_access_token
+    from codex_auth.tokens import AuthTokens, TokenStore
+
+    store = TokenStore()
+    auth = store.load()
+    if auth is None or not auth.refresh_token:
+        raise RuntimeError(
+            "No cached Codex refresh token — re-auth interactively via "
+            "scripts/_codex_oauth_bootstrap.py (or flip LLM_PROVIDER=anthropic)"
+        )
+    raw = refresh_access_token(auth.refresh_token)
+    store.save(AuthTokens.from_response(raw, auth.refresh_token, auth.account_id))
 
 
 def compute_cost_usd(*_args: Any, **_kwargs: Any) -> float:
@@ -248,7 +272,16 @@ class CodexClient:
         # items off the stream and grab usage from ``response.completed``.
         output_items: list[Any] = []
         final_resp: Any = None
-        stream = self.client.responses.create(**kwargs, stream=True)
+        try:
+            stream = self.client.responses.create(**kwargs, stream=True)
+        except AuthenticationError:
+            # Server killed the token before the locally cached expiry, so
+            # codex_auth's own refresh check never fires. Force one and retry
+            # once; the transport caches auth in memory, so rebuild the client
+            # to make it reload the refreshed token from disk.
+            force_token_refresh()
+            self.client = OpenAI()
+            stream = self.client.responses.create(**kwargs, stream=True)
         for ev in stream:
             etype = getattr(ev, "type", "")
             if etype == "response.output_item.done":

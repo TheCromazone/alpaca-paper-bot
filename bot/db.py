@@ -31,7 +31,13 @@ def _engine_url() -> str:
     return f"sqlite:///{db_path.as_posix()}"
 
 
-engine = create_engine(_engine_url(), future=True, echo=False)
+# busy_timeout 30s (sqlite default 5s). Three jobs share the 22:00 UTC slot
+# (earnings, news, sync_account) and the bot + API are separate processes;
+# a writer should wait for the lock, not fail with "database is locked".
+# ponytail: plain rollback journal; switch to WAL if lock errors persist.
+engine = create_engine(
+    _engine_url(), future=True, echo=False, connect_args={"timeout": 30}
+)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False, future=True)
 
 
@@ -143,6 +149,35 @@ class Position(Base):
     # fractional position; the 5-min sync_account synthetic-stop engine
     # enforces it. NULL means the engine uses LLM_TRAILING_STOP_PCT.
     trail_pct = Column(Float)
+
+
+class BotSetting(Base):
+    """Tiny key-value store for user-steerable knobs (e.g. risk_appetite).
+
+    Written by the dashboard via the API, read fresh by the tool layer on
+    every order — so a dial change applies to the very next trade without a
+    bot restart.
+    """
+    __tablename__ = "bot_settings"
+    key = Column(String(64), primary_key=True)
+    value = Column(Text, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
+
+
+def get_setting(key: str, default: str | None = None) -> str | None:
+    with SessionLocal() as s:
+        row = s.get(BotSetting, key)
+        return row.value if row else default
+
+
+def set_setting(key: str, value: str) -> None:
+    with SessionLocal.begin() as s:
+        row = s.get(BotSetting, key)
+        if row is None:
+            s.add(BotSetting(key=key, value=value, updated_at=_utcnow()))
+        else:
+            row.value = value
+            row.updated_at = _utcnow()
 
 
 class JobRun(Base):

@@ -74,27 +74,41 @@ def refresh_calendar(days_ahead: int = 14) -> int:
     """Pull and persist next N days of upcoming earnings for universe tickers.
     Idempotent — uses (ticker, report_date) unique constraint.
     """
-    today = datetime.now(timezone.utc)
+    # Noon-UTC-normalized: report_date used to carry the refresh job's
+    # wall-clock time (22:00:00.0xxxxx), so every daily run slipped past the
+    # (ticker, report_date) unique constraint and re-inserted the same event
+    # — the dashboard showed NVDA 4×. Anchoring at 12:00 UTC keeps upserts
+    # idempotent AND renders as the same calendar day in every timezone from
+    # UTC-11 to UTC+11 (midnight UTC displayed as the *previous* day in the
+    # US).
+    today = datetime.now(timezone.utc).replace(hour=12, minute=0, second=0, microsecond=0)
+    # Fetch every day's calendar BEFORE opening the transaction. Doing the 14
+    # HTTP calls inside SessionLocal.begin() held SQLite's write lock for the
+    # whole scrape, and the sync_account / news jobs sharing the 22:00 UTC
+    # slot failed with "database is locked".
+    entries = [
+        entry
+        for d in range(days_ahead)
+        for entry in _nasdaq_calendar_for(today + timedelta(days=d))
+    ]
     upserts = 0
     with SessionLocal.begin() as s:
-        for d in range(days_ahead):
-            day = today + timedelta(days=d)
-            for entry in _nasdaq_calendar_for(day):
-                # Manual upsert: SQLite doesn't have ON CONFLICT here without
-                # the dialect import; just check + update.
-                existing = s.scalars(
-                    select(EarningsCalendar).where(
-                        EarningsCalendar.ticker == entry["ticker"],
-                        EarningsCalendar.report_date == entry["report_date"],
-                    )
-                ).first()
-                if existing:
-                    existing.time_of_day = entry["time_of_day"]
-                    existing.eps_estimate = entry["eps_estimate"]
-                    existing.fetched_at = datetime.now(timezone.utc)
-                else:
-                    s.add(EarningsCalendar(**entry))
-                    upserts += 1
+        for entry in entries:
+            # Manual upsert: SQLite doesn't have ON CONFLICT here without
+            # the dialect import; just check + update.
+            existing = s.scalars(
+                select(EarningsCalendar).where(
+                    EarningsCalendar.ticker == entry["ticker"],
+                    EarningsCalendar.report_date == entry["report_date"],
+                )
+            ).first()
+            if existing:
+                existing.time_of_day = entry["time_of_day"]
+                existing.eps_estimate = entry["eps_estimate"]
+                existing.fetched_at = datetime.now(timezone.utc)
+            else:
+                s.add(EarningsCalendar(**entry))
+                upserts += 1
     return upserts
 
 
@@ -138,8 +152,10 @@ def refresh_history_for(tickers: Iterable[str], stale_days: int = 7) -> int:
     """Refresh EPS surprise history for tickers whose newest cached row is
     older than `stale_days`. Returns number of rows written/updated."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=stale_days)
-    written = 0
-    with SessionLocal.begin() as s:
+    # Same lock-holding fix as refresh_calendar: decide what's stale, fetch
+    # over the network, THEN open the write transaction.
+    with SessionLocal() as s:
+        stale = []
         for t in tickers:
             newest = s.scalars(
                 select(EarningsHistory)
@@ -147,9 +163,12 @@ def refresh_history_for(tickers: Iterable[str], stale_days: int = 7) -> int:
                 .order_by(desc(EarningsHistory.fetched_at))
                 .limit(1)
             ).first()
-            if newest and newest.fetched_at and newest.fetched_at >= cutoff:
-                continue
-            history = _yahoo_surprise_history(t)
+            if not (newest and newest.fetched_at and newest.fetched_at >= cutoff):
+                stale.append(t)
+    fetched = {t: _yahoo_surprise_history(t) for t in stale}
+    written = 0
+    with SessionLocal.begin() as s:
+        for t, history in fetched.items():
             for h in history:
                 existing = s.scalars(
                     select(EarningsHistory).where(
@@ -184,6 +203,16 @@ def upcoming(days: int = 14) -> list[dict]:
             .where(EarningsCalendar.report_date <= cutoff)
             .order_by(EarningsCalendar.report_date.asc())
         ).all()
+        # Dedupe legacy sub-day duplicates: one event per (ticker, calendar
+        # day), keeping the freshest fetch. Serves API, dashboard, and the
+        # LLM tool alike — this is the single read choke point.
+        best: dict[tuple, EarningsCalendar] = {}
+        for r in rows:
+            key = (r.ticker, r.report_date.date() if r.report_date else None)
+            prev = best.get(key)
+            if prev is None or (r.fetched_at or datetime.min) > (prev.fetched_at or datetime.min):
+                best[key] = r
+        rows = sorted(best.values(), key=lambda r: (r.report_date, r.ticker))
         out = []
         for r in rows:
             history = s.scalars(

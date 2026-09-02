@@ -275,6 +275,9 @@ CLOSE_SCORE_THRESHOLD = -1.0
 # memory/strategy.md's "caps you can't evade" list stays in sync with code.
 LLM_MAX_POSITION_PCT = 0.05        # 5% of equity per new position at entry
 LLM_MAX_POSITIONS = 25             # hard cap on concurrent holdings
+LLM_MAX_GROSS_EXPOSURE_PCT = 0.90  # no margin/leverage; leave room for exits and slippage
+LLM_MIN_CASH_RESERVE_PCT = 0.08     # preserve dry powder even when buying power is higher
+LLM_MAX_SECTOR_EXPOSURE_PCT = 0.25  # cap correlated exposure, including broad ETFs as a sleeve
 LLM_TRAILING_STOP_PCT = 0.10       # 10% trailing stop attached to every buy
 LLM_MIDDAY_STOP_LOSS_PCT = 0.07    # midday routine force-closes names down this much from avg cost
 LLM_WASH_TRADE_LOOKBACK_DAYS = 3   # refuse opposite-side trade on same symbol within this window
@@ -291,11 +294,58 @@ LLM_MAX_TOOL_ITERATIONS = 20       # runner halts a routine after this many tool
 # - 44% of orders were rejected by Alpaca's wash-trade detector. Pre-cancel
 #   any open opposite-side order on the same symbol before submitting.
 LLM_MAX_NEW_POSITIONS_PER_DAY = 2  # cap on fresh-ticker buys per day
+
+# ---------- Risk-appetite dial (dashboard-steered) ----------
+# The dashboard exposes a 5-stop meter (-2 defensive … +2 aggressive) stored
+# in the bot_settings table. The tool layer reads it fresh per order and
+# scales the *soft* caps below. NOT scaled by the dial (hard invariants):
+# gross exposure 90%, cash floor 8%, sector 25%, 25-position count, wash
+# window, earnings blackout, thesis minimum. risk_off regime still composes
+# on top (halves size, clamps fresh names to 1/day) — the dial can't
+# override the regime brake.
+LLM_RISK_APPETITE_PROFILES: dict[int, dict] = {
+    -2: {"label": "defensive",  "position_pct_mult": 0.50, "max_new_per_day": 1,
+         "trailing_stop_pct": 0.07, "midday_cut_pct": 0.05,
+         "stance": ("Preserve capital. Pass on marginal ideas, prefer trimming "
+                    "losers, and only exceptional setups deserve new money.")},
+    -1: {"label": "cautious",   "position_pct_mult": 0.75, "max_new_per_day": 1,
+         "trailing_stop_pct": 0.08, "midday_cut_pct": 0.06,
+         "stance": ("Lean conservative: fewer, higher-conviction names; cut "
+                    "losers early and skip speculative catalysts.")},
+     0: {"label": "neutral",    "position_pct_mult": 1.00, "max_new_per_day": 2,
+         "trailing_stop_pct": 0.10, "midday_cut_pct": 0.07,
+         "stance": "Standard playbook discipline applies."},
+     1: {"label": "assertive",  "position_pct_mult": 1.30, "max_new_per_day": 3,
+         "trailing_stop_pct": 0.12, "midday_cut_pct": 0.09,
+         "stance": ("Lean aggressive: take good setups at full size and use "
+                    "the daily fresh-name budget when theses are independent.")},
+     2: {"label": "aggressive", "position_pct_mult": 1.60, "max_new_per_day": 4,
+         "trailing_stop_pct": 0.14, "midday_cut_pct": 0.10,
+         "stance": ("Maximize participation: use the full name budget and size "
+                    "caps on your best ideas; momentum and catalyst trades "
+                    "encouraged, accept higher volatility.")},
+}
 # Tool-result payload caps. Lowered 2026-05-07 after 3 consecutive premarket
 # 429 RateLimitError failures (May 4/5/6) — premarket eats most of the 30k
 # input-tokens/minute budget on news payloads.
 LLM_MAX_TOOL_RESULT_NEWS = 5       # was 8 — tool layer trims get_recent_news to this many items
 LLM_MAX_TOOL_RESULT_SIGNALS = 6    # was 10 — similarly for get_recent_signals
+
+# Client-side web_search (Google News RSS) — the fallback registered when the
+# provider has no native server-side search (codex_oauth). Free, so no USD
+# cost; these caps bound token bloat and runaway search loops. Enforced in
+# bot/llm/tools.py, never in prompts.
+LLM_MAX_TOOL_RESULT_WEB = 6          # headlines returned per web_search call
+LLM_WEB_SEARCH_DAILY_CAP = 12        # successful searches per UTC day (process-local)
+LLM_WEB_SEARCH_TIMEOUT_SECONDS = 12  # HTTP timeout per search
+
+# Routine-level retry after a transient provider failure (Codex "servers are
+# currently overloaded", expired token, connection reset). The SDK's own
+# retries span seconds; an overload lasts minutes. One re-run 10 min later
+# has rescued nothing so far only because it didn't exist: Aug-11/12/13/27
+# each lost a whole routine to a failure of this class.
+LLM_ROUTINE_TRANSIENT_RETRIES = 1
+LLM_ROUTINE_RETRY_DELAY_SECONDS = 600
 
 # read_memory tail cap (chars). research_log.md is append-only and had grown
 # to 360 KB by 2026-07-06 — one read_memory('research_log') injected ~90k

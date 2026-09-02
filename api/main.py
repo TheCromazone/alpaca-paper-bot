@@ -14,8 +14,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 
-from bot.config import settings
+from bot.config import (
+    LLM_MAX_GROSS_EXPOSURE_PCT,
+    LLM_MAX_POSITIONS,
+    LLM_MAX_SECTOR_EXPOSURE_PCT,
+    LLM_MIN_CASH_RESERVE_PCT,
+    LLM_MAX_POSITION_PCT,
+    settings,
+)
 from bot.db import (
+    BotSetting,
     CompanyProfile,
     Decision,
     EarningsCalendar,
@@ -31,8 +39,10 @@ from bot.db import (
     Signal,
     Trade,
     init_db,
+    set_setting,
 )
 from bot.llm import memory as llm_memory
+from bot.risk import RISK_APPETITE_KEY, appetite_profile
 from bot.manual_trade import ManualTradeError, manual_trade
 from bot.performance import (
     benchmark_since_inception,
@@ -131,6 +141,59 @@ def health() -> dict:
     return {"ok": True, "now": _iso_utc(datetime.now(timezone.utc))}
 
 
+@app.get("/risk/limits")
+def risk_limits() -> dict:
+    """Machine-readable limits used by both order validation and dashboard.
+
+    Exposing the code-owned policy prevents UI labels from drifting away from
+    the actual trust-boundary checks.
+    """
+    return {
+        "max_position_pct": LLM_MAX_POSITION_PCT,
+        "max_positions": LLM_MAX_POSITIONS,
+        "max_gross_exposure_pct": LLM_MAX_GROSS_EXPOSURE_PCT,
+        "min_cash_reserve_pct": LLM_MIN_CASH_RESERVE_PCT,
+        "max_sector_exposure_pct": LLM_MAX_SECTOR_EXPOSURE_PCT,
+    }
+
+
+def _appetite_payload() -> dict:
+    """Current dial level + the effective caps it produces. Shared by GET
+    and POST so the dashboard can render from either response identically."""
+    profile = appetite_profile()
+    with SessionLocal() as s:
+        row = s.get(BotSetting, RISK_APPETITE_KEY)
+    return {
+        "level": profile["level"],
+        "label": profile["label"],
+        "stance": profile["stance"],
+        "effective": {
+            "max_position_pct": round(LLM_MAX_POSITION_PCT * profile["position_pct_mult"], 4),
+            "max_new_per_day": profile["max_new_per_day"],
+            "trailing_stop_pct": profile["trailing_stop_pct"],
+            "midday_cut_pct": profile["midday_cut_pct"],
+        },
+        "updated_at": _iso_utc(row.updated_at) if row else None,
+    }
+
+
+@app.get("/bot/appetite")
+def get_appetite() -> dict:
+    return _appetite_payload()
+
+
+class AppetiteRequest(BaseModel):
+    level: int = Field(..., ge=-2, le=2)
+
+
+@app.post("/bot/appetite")
+def post_appetite(req: AppetiteRequest) -> dict:
+    """Set the risk-appetite dial. Takes effect on the next order the tool
+    layer validates — no bot restart needed (it re-reads per call)."""
+    set_setting(RISK_APPETITE_KEY, str(req.level))
+    return _appetite_payload()
+
+
 @app.get("/portfolio/summary")
 def portfolio_summary() -> dict:
     """Live portfolio snapshot — calls Alpaca directly so the dashboard
@@ -223,9 +286,43 @@ def portfolio_summary() -> dict:
             }
 
 
+def _despike_equity(rows: list) -> list:
+    """Drop transient equity glitches from the snapshot series.
+
+    Jul-7-2026: Alpaca's account endpoint reported cash-only equity
+    (~$34.6k vs ~$54.5k real) for ~5 hours before recovering — the sync job
+    faithfully wrote the garbage. With 5%-position caps a real ±20% move in
+    one 15-min sync interval is impossible, so: a run that deviates >20%
+    from the last accepted level AND later returns to within 10% of it is a
+    data glitch and gets dropped. A move that never comes back is treated as
+    real and kept. Raw rows stay untouched in the DB."""
+    out: list = []
+    last_good: float | None = None
+    i, n = 0, len(rows)
+    while i < n:
+        eq = rows[i].equity
+        if last_good is None or not last_good or abs(eq / last_good - 1) <= 0.20:
+            out.append(rows[i])
+            last_good = eq
+            i += 1
+            continue
+        j = i
+        while j < n and abs(rows[j].equity / last_good - 1) > 0.10:
+            j += 1
+        if j < n:
+            i = j  # glitch run — skip it entirely
+        else:
+            out.append(rows[i])  # sustained move — real, keep
+            last_good = eq
+            i += 1
+    return out
+
+
 @app.get("/portfolio/history")
 def portfolio_history(days: int = Query(30, ge=1, le=365)) -> list[dict]:
-    """Equity history + SPY close for P&L vs SPY."""
+    """Equity history + SPY close for P&L vs SPY. Glitch snapshots are
+    filtered out (see _despike_equity) so charts and drawdown stats reflect
+    the market, not broker sync hiccups."""
     since = datetime.now(timezone.utc) - timedelta(days=days)
     with SessionLocal() as s:
         rows = s.scalars(
@@ -235,7 +332,7 @@ def portfolio_history(days: int = Query(30, ge=1, le=365)) -> list[dict]:
         ).all()
     return [
         {"at": _iso_utc(r.at), "equity": r.equity, "spy_close": r.spy_close}
-        for r in rows
+        for r in _despike_equity(rows)
     ]
 
 

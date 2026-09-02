@@ -12,6 +12,7 @@ from typing import Any
 
 from bot.config import settings
 from bot.llm import memory
+from bot.risk import appetite_profile
 from bot.signals import regime as regime_mod
 
 # ---- Prelude (short, not cached) ------------------------------------------
@@ -24,6 +25,11 @@ Today is {date_iso}. Current UTC time: {now_iso}.
 DRY_RUN={dry_run}. Daily LLM budget remaining: ${budget_remaining:.2f}.
 
 Market regime: {regime_label}{regime_detail}
+
+Risk-appetite dial (user-set): {appetite_label} ({appetite_level:+d}). Today's
+handler-enforced caps: {appetite_pct:.1%} of equity per buy, {appetite_new_names}
+fresh name(s)/day, {appetite_trail:.0%} auto trailing stop, cut losers at
+-{appetite_cut:.0%} from cost. {appetite_stance}
 
 Use the tools provided to read memory, research the market, and execute trades.
 Never fabricate prices or positions — always use a tool to look them up. The
@@ -132,8 +138,9 @@ positions.
 
 Do the following:
 1. Call get_portfolio.
-2. For each position down 7% or more from avg_cost, call place_sell(symbol,
-   'all', reason). Use a reason string that names the stop-loss rule.
+2. For each position down MIDDAY_CUT_PCT or more from avg_cost, call
+   place_sell(symbol, 'all', reason). Use a reason string that names the
+   stop-loss rule.
 3. For each position up 15% or more from avg_cost, call set_trailing_stop
    with a tighter trail (7%) to lock in gains.
 4. Append a Midday subsection to research_log.md summarising the actions.
@@ -215,6 +222,8 @@ def build_system_messages(
     else:
         regime_label = "unknown"
         regime_detail = " (snapshot pending — first run will populate)"
+    from bot.config import LLM_MAX_POSITION_PCT
+    appetite = appetite_profile()
     prelude = PRELUDE_TEMPLATE.format(
         date_iso=now.date().isoformat(),
         now_iso=now.isoformat(timespec="seconds"),
@@ -222,6 +231,13 @@ def build_system_messages(
         budget_remaining=budget_remaining_usd,
         regime_label=regime_label,
         regime_detail=regime_detail,
+        appetite_label=appetite["label"],
+        appetite_level=appetite["level"],
+        appetite_pct=LLM_MAX_POSITION_PCT * appetite["position_pct_mult"],
+        appetite_new_names=appetite["max_new_per_day"],
+        appetite_trail=appetite["trailing_stop_pct"],
+        appetite_cut=appetite["midday_cut_pct"],
+        appetite_stance=appetite["stance"],
     )
     strategy_text = memory.read("strategy")
     strategy_block = STRATEGY_BLOCK_TEMPLATE.format(strategy_text=strategy_text)
@@ -237,4 +253,10 @@ def build_system_messages(
 def user_prompt_for(routine: str) -> str:
     if routine not in ROUTINE_PROMPTS:
         raise KeyError(f"unknown routine: {routine}")
-    return ROUTINE_PROMPTS[routine]
+    prompt = ROUTINE_PROMPTS[routine]
+    if routine == "midday":
+        # Appetite dial scales the midday stop-loss threshold (5%–10%).
+        # str.replace, not .format — the other prompts contain literal braces.
+        cut = appetite_profile()["midday_cut_pct"]
+        prompt = prompt.replace("MIDDAY_CUT_PCT", f"{cut:.0%}")
+    return prompt

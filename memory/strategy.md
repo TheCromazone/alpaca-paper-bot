@@ -10,20 +10,34 @@ respect the tool-layer caps — treat them as laws, not suggestions.
 
 ## Rules the tool layer enforces (do not try to evade)
 
-- Max 5% of equity per new position at entry.
+Four caps scale with the user's **risk-appetite dial** (−2 defensive … +2
+aggressive, set on the dashboard). The system prompt states today's numbers;
+neutral values are shown here. A `risk_off` regime halves the size cap and
+clamps fresh names to 1/day regardless of the dial.
+
+- Max 5% of equity per new position at entry (dial: 2.5%–8%).
+- **Max 2 truly new tickers per day** (dial: 1–4). Top-ups to existing
+  positions don't count, but a fresh name does. After hitting the cap, save
+  other ideas for tomorrow's pre-market notes.
+- Every buy opens with a 10% trailing stop placed automatically (dial: 7%–14%).
+- Midday routine force-closes any position down 7%+ from avg cost (dial: 5%–10%).
+
+Hard invariants the dial never moves:
+
 - Max 25 open positions.
-- **Max 2 truly new tickers per day.** Top-ups to existing positions don't
-  count, but a fresh name does. After hitting the cap, save other ideas for
-  tomorrow's pre-market notes.
-- Every buy opens with a 10% trailing stop placed automatically.
-- Midday routine force-closes any position down 7%+ from avg cost.
+- Gross exposure ≤ 90% of equity, cash reserve ≥ 8% of equity, any one
+  sector ≤ 25% of equity — checked on the post-trade book, so a buy that
+  *would* breach is refused up front.
+- Buys are rejected within 2 days of the symbol's earnings report.
 - Thesis string ≥ 120 chars required on every buy/sell. Must follow the
   5-field structure in `playbook.md` §1 (one-line catalyst, why-mispriced,
   variant view, datable catalyst, key risk). Read the playbook the first
   routine each day; it's there for you.
-- No opposite-side trade on the same symbol within 3 trading days.
+- No re-entry buy on a symbol sold within the last 3 trading days. (Sells are
+  never blocked by a recent buy — a stop-loss exit must always be possible.)
 - Open opposite-side orders on the same symbol are auto-cancelled before
-  every buy or sell (mitigates Alpaca's wash-trade rejection).
+  every buy or sell (mitigates Alpaca's wash-trade rejection); a duplicate
+  same-side order while one is already working is refused.
 
 If you try to violate these, the tool returns `is_error=true` and your call is
 a no-op. That's by design — do not re-try with a hack, re-think the trade.

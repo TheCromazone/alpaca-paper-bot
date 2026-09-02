@@ -20,13 +20,18 @@ routine is skipped (JobRun status `skipped`) on NYSE holidays.
 
 | Routine | ET time | Allowed actions |
 |---|---|---|
-| `premarket` (Mon-Fri 07:00) | research only | `web_search`, news/signals reads, append to `research_log.md` |
-| `execute` (Mon-Fri 09:30) | the only buy window | `place_buy` (max 5% size, 2 fresh names/day, auto 10% trailing stop — best-effort; failure is logged but never rolls back the parent buy) |
-| `midday` (Mon-Fri 13:00) | the only sell window | `place_sell` for anything ≥7% under cost; tighten stops on big winners |
+| `premarket` (Mon-Fri 07:00) | research only | `web_search` (Anthropic server tool, or the Google-News-RSS fallback in `tools.py` on Codex), news/signals reads, append to `research_log.md` |
+| `execute` (Mon-Fri 09:30) | the only buy window | `place_buy` (size cap, fresh-names/day and trailing stop scale with the risk-appetite dial; stop is best-effort — failure is logged but never rolls back the parent buy) |
+| `midday` (Mon-Fri 13:00) | the only sell window | `place_sell` for anything ≥ the dial's cut line under cost (7% neutral); tighten stops on big winners |
 | `close` (Mon-Fri 16:00) | log only | append day P/L to `research_log.md` |
 | `weekly_review` (Fri 17:00) | post-mortem | propose strategy.md edits in plain text — user applies manually |
 
-`bot/llm/tools.py` is **the trust boundary** — every hard cap (5%/position — halved in risk_off, 25-position max, 10% trailing stop, 7% midday cut, 3-day wash window, 2-day earnings blackout, 120-char thesis minimum, 2 new positions/day — 1 in risk_off, bond-ETF avoidance) is enforced in handler code, **not** in prompts. The model proposes; tools verify and execute. If you're tempted to relax a cap by tweaking a prompt, fix it in `tools.py` instead.
+A routine whose `LLMRun` ends `failed` on a transient provider error (Codex "overloaded", expired token, connection) is re-run once 10 min later by `bot/main.py:_run_llm_with_retry`; our own faults (iteration ceiling, budget halt) are not retried.
+
+`bot/llm/tools.py` is **the trust boundary** — every hard cap is enforced in handler code, **not** in prompts. The model proposes; tools verify and execute. If you're tempted to relax a cap by tweaking a prompt, fix it in `tools.py` instead. Two layers of caps:
+
+- **Dial-scaled** (`LLM_RISK_APPETITE_PROFILES` in `bot/config.py`, level −2…+2 stored in `bot_settings.risk_appetite`, set via `POST /bot/appetite` from the dashboard's AppetiteDial, read fresh per order by `bot/risk.py:appetite_profile`): per-buy size 2.5–8% of equity, 1–4 fresh names/day, 7–14% trailing stop, 5–10% midday cut. `risk_off` regime halves size and clamps fresh names to 1/day on top of the dial.
+- **Hard invariants** (`bot/risk.py:assess_llm_buy`, pure and unit-tested): 25-position max, gross exposure ≤ 90%, cash reserve ≥ 8%, sector ≤ 25% (unmapped "Other" tickers exempt), 2-day earnings blackout, 120-char thesis, 3-day wash window on re-entry buys only (sells are never blocked), duplicate same-side open order refused, bond-ETF avoidance. `GET /risk/limits` exposes these so the dashboard's RiskMonitor can't drift from code.
 
 `memory/` holds four committed markdown files that *are* the bot's persistent state across restarts: `strategy.md` (rulebook, hand-authored, never written by the LLM), `portfolio.md` (regenerated every trading routine), `trade_log.md` (append-only by tool handlers), `research_log.md` (append-only daily ledger). The runner injects `strategy.md` behind an Anthropic prompt-cache breakpoint, so the second routine of the day reads the rulebook at cache-read pricing.
 

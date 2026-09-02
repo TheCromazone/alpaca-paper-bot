@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import signal
 import sys
+import time
 from datetime import datetime, timezone, timedelta
 
 import pandas_market_calendars as mcal
@@ -16,6 +17,8 @@ from bot.config import (
     FIXED_INCOME_UNIVERSE,
     EQUITY_UNIVERSE,
     FULL_UNIVERSE,
+    LLM_ROUTINE_RETRY_DELAY_SECONDS,
+    LLM_ROUTINE_TRANSIENT_RETRIES,
     LLM_TRAILING_STOP_PCT,
     ROOT,
     settings,
@@ -23,6 +26,7 @@ from bot.config import (
 from bot.db import (
     Decision,
     JobRun,
+    LLMRun,
     Position,
     PortfolioSnapshot,
     PriceHistory,
@@ -385,12 +389,48 @@ def sync_account_job() -> None:
 # place_buy correctly rejected with "market is closed". The calendar check
 # costs nothing and records a 'skipped' JobRun for the dashboard. The Friday
 # weekly_review stays ungated — a holiday Friday still had a week to review.
+_TRANSIENT_LLM_ERROR_MARKERS = (
+    "overloaded", "token_expired", "authenticationerror", "timeout", "timed out",
+    "connection", "429", "rate_limit", "500", "502", "503", "504",
+    "server_error", "apiconnectionerror",
+)
+
+
+def _is_transient_llm_error(error: str | None) -> bool:
+    """Provider-side failures worth one more attempt — vs. our own faults
+    (iteration ceiling, budget halt, tool crash) which a retry won't fix."""
+    e = (error or "").lower()
+    return any(m in e for m in _TRANSIENT_LLM_ERROR_MARKERS)
+
+
+def _run_llm_with_retry(run_fn) -> None:
+    """Run a routine; if its LLMRun ended ``failed`` on a transient provider
+    error, wait and run it again (fresh LLMRun row). Aug-11/12/13/27 each lost
+    a whole routine to Codex overload / expired-token errors that cleared
+    within minutes. Runs in the job's own worker thread, so the sleep blocks
+    nothing else on the scheduler."""
+    for attempt in range(LLM_ROUTINE_TRANSIENT_RETRIES + 1):
+        run_id = run_fn()
+        with SessionLocal() as s:
+            row = s.get(LLMRun, run_id) if run_id is not None else None
+        if row is None or row.status != "failed" or not _is_transient_llm_error(row.error):
+            return
+        if attempt >= LLM_ROUTINE_TRANSIENT_RETRIES:
+            logger.error("routine {} failed after retry: {}", row.routine, row.error)
+            return
+        logger.warning(
+            "routine {} hit transient error ({}); retrying in {}s",
+            row.routine, (row.error or "")[:120], LLM_ROUTINE_RETRY_DELAY_SECONDS,
+        )
+        time.sleep(LLM_ROUTINE_RETRY_DELAY_SECONDS)
+
+
 def _llm_premarket() -> None:
     if not _is_trading_day():
         _skip_job("llm_premarket", "NYSE holiday — market closed today")
         return
     from bot.routines import premarket
-    _log_job("llm_premarket", premarket.run)
+    _log_job("llm_premarket", lambda: _run_llm_with_retry(premarket.run))
 
 
 def _llm_execute() -> None:
@@ -398,7 +438,7 @@ def _llm_execute() -> None:
         _skip_job("llm_execute", "NYSE holiday — market closed today")
         return
     from bot.routines import execute as ex
-    _log_job("llm_execute", ex.run)
+    _log_job("llm_execute", lambda: _run_llm_with_retry(ex.run))
 
 
 def _llm_midday() -> None:
@@ -406,7 +446,7 @@ def _llm_midday() -> None:
         _skip_job("llm_midday", "NYSE holiday — market closed today")
         return
     from bot.routines import midday
-    _log_job("llm_midday", midday.run)
+    _log_job("llm_midday", lambda: _run_llm_with_retry(midday.run))
 
 
 def _llm_close() -> None:
@@ -414,12 +454,12 @@ def _llm_close() -> None:
         _skip_job("llm_close", "NYSE holiday — market closed today")
         return
     from bot.routines import close as cl
-    _log_job("llm_close", cl.run)
+    _log_job("llm_close", lambda: _run_llm_with_retry(cl.run))
 
 
 def _llm_weekly_review() -> None:
     from bot.routines import weekly_review
-    _log_job("llm_weekly_review", weekly_review.run)
+    _log_job("llm_weekly_review", lambda: _run_llm_with_retry(weekly_review.run))
 
 
 def _setup_logging() -> None:
