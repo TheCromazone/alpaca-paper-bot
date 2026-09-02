@@ -404,7 +404,7 @@ export function ManualTradePanel() {
               }}
             >
               ⚠ This is above the 5% per-position cap the LLM uses ({fmtUSD(fivePctCap, { compact: true })}).
-              The manual endpoint doesn't enforce it — your override.
+              The manual endpoint doesn&apos;t enforce it — your override.
             </div>
           )}
           <div

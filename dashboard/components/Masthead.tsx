@@ -1,10 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, PortfolioSummary } from "@/lib/api";
 import { fmtPct, fmtUSD } from "@/lib/format";
+import { useNow } from "@/lib/useNow";
 import { PnlLabel, LiveDot } from "./PnlLabel";
 
 /**
@@ -21,38 +22,29 @@ import { PnlLabel, LiveDot } from "./PnlLabel";
  * is fetching new data on demand.
  */
 
-/** Count-up from zero using a persistent t0. Tolerates parent re-renders. */
+/** Count-up from zero on mount: progress 0→1 lives in state, driven by rAF,
+ *  so render stays pure. Tolerates parent re-renders and target changes. */
 function useCountUpFromZero(target: number, duration = 1600) {
-  const t0 = useRef<number | null>(null);
-  const [, force] = useState(0);
-  if (t0.current == null)
-    t0.current = typeof performance !== "undefined" ? performance.now() : 0;
+  const [p, setP] = useState(0);
   useEffect(() => {
-    let raf: number;
+    const t0 = performance.now();
+    let raf = 0;
     const loop = () => {
-      force((x) => x + 1);
-      const p = (performance.now() - (t0.current ?? 0)) / duration;
-      if (p < 1) raf = requestAnimationFrame(loop);
+      const q = Math.min(1, (performance.now() - t0) / duration);
+      setP(q);
+      if (q < 1) raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [duration]);
   if (!Number.isFinite(target)) return 0;
-  const now = typeof performance !== "undefined" ? performance.now() : 0;
-  const p = Math.min(1, (now - (t0.current ?? 0)) / duration);
-  const eased = 1 - Math.pow(1 - p, 3);
-  return target * eased;
+  return target * (1 - Math.pow(1 - p, 3));
 }
 
 /** Clock that returns null on SSR so server + client first-paint match. */
-function useClock(tickMs = 1000): Date | null {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    setNow(new Date());
-    const id = setInterval(() => setNow(new Date()), tickMs);
-    return () => clearInterval(id);
-  }, [tickMs]);
-  return now;
+function useClock(): Date | null {
+  const ms = useNow();
+  return ms ? new Date(ms) : null;
 }
 
 export function Masthead() {
@@ -73,7 +65,7 @@ export function Masthead() {
   const pnl = data?.unrealized_pnl ?? 0;
   const pct = equity > 0 ? pnl / (equity - pnl) : 0;
 
-  const now = useClock(1000);
+  const now = useClock();
   const eqAnim = useCountUpFromZero(equity, 1600);
   const pnlAnim = useCountUpFromZero(pnl, 1600);
 
@@ -204,7 +196,6 @@ export function Masthead() {
               fontSize: "clamp(32px, 4vw, 56px)",
               lineHeight: 1,
               color: "var(--ink)",
-              textShadow: "0 0 30px rgba(0, 230, 130, 0.25)",
             }}
           >
             {fmtUSD(eqAnim)}
@@ -319,7 +310,6 @@ export function Masthead() {
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.borderColor = "var(--emerald)";
-              e.currentTarget.style.boxShadow = "0 0 14px rgba(0,230,130,0.18)";
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.borderColor = "var(--rule-hair)";

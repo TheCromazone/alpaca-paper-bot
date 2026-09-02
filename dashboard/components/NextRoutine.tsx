@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, RoutinesNext } from "@/lib/api";
+import { useNow } from "@/lib/useNow";
 
 const LABELS: Record<string, string> = {
   premarket:     "Pre-market research",
@@ -28,28 +29,25 @@ export function NextRoutine() {
     refetchInterval: 60_000,
   });
 
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
+  // Shared 1 s ticker (lib/useNow) — re-renders once per second.
+  const nowMs = useNow();
 
   // Compute live remaining seconds from the API's next_fire_utc so local
   // clock drift between API and browser doesn't matter.
   const next = data?.next;
   const targetMs = next ? new Date(next.next_fire_utc).getTime() : null;
   const remaining =
-    targetMs != null
-      ? Math.max(0, Math.floor((targetMs - Date.now()) / 1000))
+    targetMs != null && nowMs
+      ? Math.max(0, Math.floor((targetMs - nowMs) / 1000))
       : 0;
 
   // Auto-refresh when we cross zero.
   useEffect(() => {
-    if (targetMs != null && Date.now() >= targetMs) {
+    if (targetMs != null && nowMs && nowMs >= targetMs) {
       const t = setTimeout(() => refetch(), 1500);
       return () => clearTimeout(t);
     }
-  }, [targetMs, remaining, refetch]);
+  }, [targetMs, nowMs, refetch]);
 
   const hh = String(Math.floor(remaining / 3600)).padStart(2, "0");
   const mm = String(Math.floor((remaining % 3600) / 60)).padStart(2, "0");

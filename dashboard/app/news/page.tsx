@@ -94,13 +94,18 @@ export default function NewsPage() {
   );
 }
 
-function Tally({ news }: { news: NewsRow[] }) {
-  const counts = { positive: 0, neutral: 0, negative: 0 };
-  news.forEach((n) => {
-    counts[n.sentiment_label]++;
-  });
-  const total = Math.max(1, news.length);
-  const Bar = ({ label, count, color }: { label: string; count: number; color: string }) => (
+function Bar({
+  label,
+  count,
+  total,
+  color,
+}: {
+  label: string;
+  count: number;
+  total: number;
+  color: string;
+}) {
+  return (
     <li className="mb-3">
       <div className="flex justify-between mono text-[11px] text-ink-muted mb-1">
         <span className="smallcaps tracking-[0.2em]">{label}</span>
@@ -116,11 +121,19 @@ function Tally({ news }: { news: NewsRow[] }) {
       </div>
     </li>
   );
+}
+
+function Tally({ news }: { news: NewsRow[] }) {
+  const counts = { positive: 0, neutral: 0, negative: 0 };
+  news.forEach((n) => {
+    counts[n.sentiment_label]++;
+  });
+  const total = Math.max(1, news.length);
   return (
     <ul>
-      <Bar label="Positive" count={counts.positive} color="#1f4d2e" />
-      <Bar label="Neutral" count={counts.neutral} color="#8a8175" />
-      <Bar label="Negative" count={counts.negative} color="#7a1616" />
+      <Bar label="Positive" count={counts.positive} total={total} color="#1f4d2e" />
+      <Bar label="Neutral" count={counts.neutral} total={total} color="#8a8175" />
+      <Bar label="Negative" count={counts.negative} total={total} color="#7a1616" />
     </ul>
   );
 }

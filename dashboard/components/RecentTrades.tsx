@@ -226,6 +226,9 @@ export function RecentTrades({ limit = 6 }: { limit?: number }) {
               </p>
             )}
             <div className="detail">
+              {/* Plain wrapper = the collapsible grid row (see .detail > *);
+                  the styled grid keeps its margin/border inside the clip. */}
+              <div>
               <div
                 style={{
                   display: "grid",
@@ -256,12 +259,62 @@ export function RecentTrades({ limit = 6 }: { limit?: number }) {
                   sign={polNet + invNet}
                 />
               </div>
+              </div>
             </div>
           </li>
         );
       })}
     </ul>
     </>
+  );
+}
+
+function FilterBtn({
+  val,
+  label,
+  count,
+  accent,
+  filter,
+  setFilter,
+}: {
+  val: Filter;
+  label: string;
+  count: number;
+  accent: string;
+  filter: Filter;
+  setFilter: (f: Filter) => void;
+}) {
+  const active = filter === val;
+  return (
+    <button
+      type="button"
+      onClick={() => setFilter(val)}
+      className="mono smallcaps"
+      style={{
+        fontSize: 10,
+        letterSpacing: "0.18em",
+        padding: "4px 10px",
+        borderRadius: 3,
+        border: `1px solid ${active ? accent : "var(--rule-hair)"}`,
+        background: active ? `${accent}1A` : "transparent",
+        color: active ? accent : "var(--ink-muted)",
+        cursor: "pointer",
+        fontWeight: 600,
+        transition: "all 120ms ease",
+        boxShadow: active ? `0 0 8px ${accent}40` : "none",
+      }}
+    >
+      {label}
+      <span
+        style={{
+          marginLeft: 6,
+          color: active ? accent : "var(--ink-faint)",
+          fontWeight: 700,
+        }}
+      >
+        {count}
+      </span>
+    </button>
   );
 }
 
@@ -277,50 +330,7 @@ function FilterBar({
   sellCount: number;
 }) {
   const totalCount = buyCount + sellCount;
-  const Btn = ({
-    val,
-    label,
-    count,
-    accent,
-  }: {
-    val: Filter;
-    label: string;
-    count: number;
-    accent: string;
-  }) => {
-    const active = filter === val;
-    return (
-      <button
-        type="button"
-        onClick={() => setFilter(val)}
-        className="mono smallcaps"
-        style={{
-          fontSize: 10,
-          letterSpacing: "0.18em",
-          padding: "4px 10px",
-          borderRadius: 3,
-          border: `1px solid ${active ? accent : "var(--rule-hair)"}`,
-          background: active ? `${accent}1A` : "transparent",
-          color: active ? accent : "var(--ink-muted)",
-          cursor: "pointer",
-          fontWeight: 600,
-          transition: "all 120ms ease",
-          boxShadow: active ? `0 0 8px ${accent}40` : "none",
-        }}
-      >
-        {label}
-        <span
-          style={{
-            marginLeft: 6,
-            color: active ? accent : "var(--ink-faint)",
-            fontWeight: 700,
-          }}
-        >
-          {count}
-        </span>
-      </button>
-    );
-  };
+  const shared = { filter, setFilter };
   return (
     <div
       style={{
@@ -331,9 +341,9 @@ function FilterBar({
         alignItems: "center",
       }}
     >
-      <Btn val="all" label="ALL" count={totalCount} accent="var(--ink)" />
-      <Btn val="buy" label="▲ BUYS" count={buyCount} accent="var(--emerald)" />
-      <Btn val="sell" label="▼ SELLS" count={sellCount} accent="var(--rose)" />
+      <FilterBtn val="all" label="ALL" count={totalCount} accent="var(--ink)" {...shared} />
+      <FilterBtn val="buy" label="▲ BUYS" count={buyCount} accent="var(--emerald)" {...shared} />
+      <FilterBtn val="sell" label="▼ SELLS" count={sellCount} accent="var(--rose)" {...shared} />
     </div>
   );
 }

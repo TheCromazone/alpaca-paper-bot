@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api, EarningsEvent, PositionRow } from "@/lib/api";
+import { useNow } from "@/lib/useNow";
 import { SectionHead } from "@/components/SectionHead";
 
 /**
@@ -21,6 +22,7 @@ export function EarningsThisWeek() {
     queryFn: api.positions,
   });
 
+  const nowMs = useNow();
   const heldSet = new Set((positions ?? []).map((p) => p.ticker));
   const list = (events ?? []).slice(0, 12);
 
@@ -122,10 +124,10 @@ export function EarningsThisWeek() {
                 // The API serves report_date as an ISO datetime; pin it to noon
                 // UTC so toLocaleDateString shows the same calendar day in PT.
                 const date = new Date(e.report_date);
-                const daysUntil = Math.round(
-                  (date.getTime() - Date.now()) / (1000 * 60 * 60 * 24),
-                );
-                const soon = daysUntil <= 5;
+                const daysUntil = nowMs
+                  ? Math.round((date.getTime() - nowMs) / (1000 * 60 * 60 * 24))
+                  : null;
+                const soon = daysUntil != null && daysUntil <= 5;
                 const tod = e.time_of_day?.includes("pre")
                   ? "BMO"
                   : e.time_of_day?.includes("aft")

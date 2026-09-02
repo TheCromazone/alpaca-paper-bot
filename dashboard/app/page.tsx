@@ -15,6 +15,8 @@ import { ThesisPanel } from "@/components/ThesisPanel";
 import { EarningsThisWeek } from "@/components/EarningsThisWeek";
 import { ManualTradePanel } from "@/components/ManualTradePanel";
 import { PerformanceScorecard } from "@/components/PerformanceScorecard";
+import { RiskMonitor } from "@/components/RiskMonitor";
+import { AppetiteDial } from "@/components/AppetiteDial";
 import { RoutineReel } from "@/components/RoutineReel";
 import { ClosingBell } from "@/components/ClosingBell";
 import { Reveal } from "@/components/Reveal";
@@ -49,8 +51,6 @@ export default function Home() {
     .sort((a, b) => a.unrealized_pct - b.unrealized_pct)
     .slice(0, 4);
 
-  const baseEquity = summary?.equity ?? 100_000;
-
   return (
     <div>
       {/* ═══ ACT 01 — THE STAGE ═══ */}
@@ -62,7 +62,7 @@ export default function Home() {
           <div className="stage-hud">
             <SectionHead
               scene="01"
-              eyebrow="Portfolio v. S&P 500 — 30 Day"
+              eyebrow="Portfolio v. S&P 500"
               title="Performance Overview"
               right={
                 summary ? (
@@ -76,10 +76,12 @@ export default function Home() {
             <BotRibbon />
           </div>
           <div className="stage-chart">
-            <EquityChart startEquity={baseEquity} />
+            <EquityChart />
           </div>
           <div className="stage-rail">
             <PerformanceScorecard />
+            <RiskMonitor summary={summary} />
+            <AppetiteDial />
           </div>
         </section>
       </Reveal>

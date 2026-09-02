@@ -40,9 +40,13 @@ export function SectorDonut() {
     cx = 100,
     cy = 100;
   const total = breakdown.reduce((s, x) => s + x.market_value, 0) || 1;
-  let angle = -Math.PI / 2;
 
-  const segs = breakdown.map((s, i) => {
+  // Plain loop (not map + closure) so the running angle is a local the
+  // React Compiler can see is never touched after render.
+  const segs: (typeof breakdown[number] & { d: string; color: string })[] = [];
+  let angle = -Math.PI / 2;
+  for (let i = 0; i < breakdown.length; i++) {
+    const s = breakdown[i];
     const a0 = angle;
     const a1 = angle + (s.market_value / total) * Math.PI * 2;
     angle = a1;
@@ -56,8 +60,8 @@ export function SectorDonut() {
     const xi1 = cx + r * Math.cos(a0);
     const yi1 = cy + r * Math.sin(a0);
     const d = `M${x0} ${y0} A${R} ${R} 0 ${large} 1 ${x1} ${y1} L${xi0} ${yi0} A${r} ${r} 0 ${large} 0 ${xi1} ${yi1} Z`;
-    return { ...s, d, color: PALETTE[i % PALETTE.length] };
-  });
+    segs.push({ ...s, d, color: PALETTE[i % PALETTE.length] });
+  }
 
   const activeSeg = hover != null ? segs[hover] : null;
 

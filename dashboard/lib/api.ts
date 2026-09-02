@@ -57,6 +57,14 @@ export type PortfolioSummary = {
   sector_breakdown: { sector: string; market_value: number; weight: number }[];
 };
 
+export type RiskLimits = {
+  max_position_pct: number;
+  max_positions: number;
+  max_gross_exposure_pct: number;
+  min_cash_reserve_pct: number;
+  max_sector_exposure_pct: number;
+};
+
 export type ClosedLot = {
   ticker: string;
   qty: number;
@@ -381,7 +389,26 @@ export type ManualTradeResult = {
   reason: string;
 };
 
+export type AppetiteLevel = -2 | -1 | 0 | 1 | 2;
+
+export type Appetite = {
+  level: AppetiteLevel;
+  label: string;
+  stance: string;
+  effective: {
+    max_position_pct: number;
+    max_new_per_day: number;
+    trailing_stop_pct: number;
+    midday_cut_pct: number;
+  };
+  updated_at: string | null;
+};
+
 export const api = {
+  riskLimits: () => get<RiskLimits>("/risk/limits"),
+  appetite: () => get<Appetite>("/bot/appetite"),
+  setAppetite: (level: AppetiteLevel) =>
+    post<Appetite>("/bot/appetite", { level }),
   summary: () => get<PortfolioSummary>("/portfolio/summary"),
   performance: () => get<PerformanceSummary>("/performance/summary"),
   history: (days = 30) => get<HistoryPoint[]>(`/portfolio/history?days=${days}`),

@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { api, BotStatus } from "@/lib/api";
+import { useNow } from "@/lib/useNow";
 import { LiveDot } from "./PnlLabel";
 import { NextRoutine } from "./NextRoutine";
 import { LLMCostCard } from "./LLMCostCard";
@@ -50,12 +51,13 @@ export function BotRibbon() {
     refetchInterval: 15_000,
   });
 
+  const nowMs = useNow();
   const running = !!bot?.last_tick_at && bot.last_tick_status !== "failed";
 
   const llm = bot?.last_llm_run ?? null;
   const lastActivity = bot?.last_tick_at ? new Date(bot.last_tick_at) : null;
-  const ageMin = lastActivity
-    ? Math.max(0, Math.round((Date.now() - lastActivity.getTime()) / 60_000))
+  const ageMin = lastActivity && nowMs
+    ? Math.max(0, Math.round((nowMs - lastActivity.getTime()) / 60_000))
     : null;
   const ageStr =
     ageMin == null

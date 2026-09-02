@@ -84,11 +84,12 @@ export function Leaderboard({ rows }: { rows: PositionRow[] }) {
                     }
                     style={
                       {
+                        // Width is static (var consumed by .bar-fill CSS);
+                        // the entry animation is scaleX via .grow-w.
                         ["--w" as never]: `${Math.min(
                           100,
                           (Math.abs(p.unrealized_pct) / maxAbs) * 100
                         )}%`,
-                        width: 0,
                       } as React.CSSProperties
                     }
                   />
@@ -117,6 +118,9 @@ export function Leaderboard({ rows }: { rows: PositionRow[] }) {
 
             {/* Hover reveal: the buy thesis + entry / stop info */}
             <div className="detail">
+              {/* Plain wrapper = the collapsible grid row (see .detail > *);
+                  margins/border live inside the clip so 0fr fully collapses. */}
+              <div>
               <div
                 style={{
                   marginTop: 10,
@@ -194,6 +198,7 @@ export function Leaderboard({ rows }: { rows: PositionRow[] }) {
                     </span>
                   )}
                 </div>
+              </div>
               </div>
             </div>
           </li>
