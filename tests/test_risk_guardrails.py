@@ -2,7 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from api.main import _despike_equity, risk_limits
+from api.main import risk_limits
+from bot.performance import despike_equity
 from bot.config import (
     LLM_MAX_GROSS_EXPOSURE_PCT,
     LLM_MAX_POSITIONS,
@@ -115,8 +116,8 @@ def test_equity_despike_drops_recovering_glitch_but_keeps_real_move():
     ]
     sustained = [SimpleNamespace(equity=100.0), SimpleNamespace(equity=60.0)]
 
-    assert [row.equity for row in _despike_equity(recovering)] == [100.0, 101.0]
-    assert [row.equity for row in _despike_equity(sustained)] == [100.0, 60.0]
+    assert [row.equity for row in despike_equity(recovering)] == [100.0, 101.0]
+    assert [row.equity for row in despike_equity(sustained)] == [100.0, 60.0]
 
 
 def test_alpaca_client_is_always_constructed_in_paper_mode(monkeypatch):

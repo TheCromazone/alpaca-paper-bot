@@ -705,6 +705,310 @@ a:hover { color: var(--emerald); }
   white-space: nowrap;
 }
 
+/* --- The Desk — agentic chat drawer (components/ChatDock.tsx) --- */
+.chat-fab {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 89;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 18px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0c0c0d;
+  font-family: var(--font-archivo), "Archivo", system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  border: 1px solid #ffffff;
+  cursor: pointer;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+  transition: transform 180ms, opacity 180ms;
+}
+.chat-fab:hover { transform: translateY(-1px); }
+.chat-fab.open { opacity: 0; pointer-events: none; }
+.chat-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--ink-faint);
+  flex: none;
+}
+.chat-dot.ok  { background: var(--emerald); }
+.chat-dot.bad { background: var(--rose); }
+.chat-dot.run { background: var(--amber); animation: pulse-dot 1.2s ease-in-out infinite; }
+.chat-dock {
+  position: fixed;
+  top: 0; right: 0; bottom: 0;
+  width: min(460px, 100vw);
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-1);
+  border-left: 1px solid var(--panel-br);
+  transform: translateX(100%);
+  transition: transform 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  box-shadow: -24px 0 70px rgba(0, 0, 0, 0.5);
+}
+.chat-dock.open { transform: none; }
+.chat-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--rule-hair);
+}
+.chat-title {
+  display: flex; align-items: center; gap: 9px;
+  font-weight: 700; font-size: 15px; letter-spacing: -0.01em;
+}
+.chat-sub {
+  font-size: 9.5px; font-weight: 600; letter-spacing: 0.1em;
+  color: var(--ink-faint);
+  max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.chat-x {
+  background: none; border: none; color: var(--ink-muted);
+  font-size: 22px; line-height: 1; cursor: pointer;
+  padding: 2px 7px; border-radius: 6px;
+}
+.chat-x:hover { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
+.chat-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--rule-hair);
+  font-size: 10.5px; color: var(--ink-muted);
+}
+.chat-bar select {
+  background: var(--bg-2); color: var(--ink);
+  border: 1px solid var(--panel-br); border-radius: 8px;
+  padding: 4px 8px; font-size: 10.5px; max-width: 200px;
+}
+.chat-state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-pill {
+  padding: 4px 11px; border-radius: 999px;
+  border: 1px solid var(--panel-br); background: transparent;
+  color: var(--ink-muted); font-size: 10.5px; cursor: pointer; white-space: nowrap;
+  transition: color 160ms, border-color 160ms;
+}
+.chat-pill:hover:not(:disabled) { color: var(--ink); border-color: var(--panel-br-strong); }
+.chat-pill:disabled { opacity: 0.5; cursor: default; }
+.chat-log {
+  flex: 1; overflow-y: auto;
+  padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.chat-msg {
+  max-width: 92%;
+  padding: 9px 12px; border-radius: 12px;
+  font-size: 13px; line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.chat-msg.user {
+  align-self: flex-end;
+  background: color-mix(in oklab, var(--emerald) 18%, var(--bg-2));
+  border: 1px solid color-mix(in oklab, var(--emerald) 35%, transparent);
+  white-space: pre-wrap;
+}
+.chat-msg.assistant { align-self: flex-start; background: var(--bg-2); border: 1px solid var(--panel-br); }
+.chat-msg.sys { align-self: center; max-width: 100%; color: var(--ink-faint); font-size: 11px; text-align: center; padding: 2px 0; }
+.chat-msg p { margin: 0 0 6px; }
+.chat-msg p:last-child { margin-bottom: 0; }
+.chat-msg ul, .chat-msg ol { margin: 4px 0 6px 18px; padding: 0; }
+.chat-msg li { margin: 2px 0; }
+.chat-msg code {
+  font-family: var(--font-jetbrains), monospace; font-size: 12px;
+  background: rgba(255, 255, 255, 0.06); padding: 1px 5px; border-radius: 4px;
+}
+/* --- Train of thought (components/DeskActivity.tsx) ---------------------
+   Entrances: 200ms translateY/opacity on the house curve. Live indicators:
+   linear/ease-in-out loops on transform, opacity, and SVG stroke draws only.
+   The reduced-motion rule at the bottom of this file freezes all of it. */
+.chat-dock { --desk-ease: cubic-bezier(0.2, 0.7, 0.2, 1); }
+@keyframes desk-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes desk-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+@keyframes desk-breathe { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.9; } }
+@keyframes desk-blink { to { visibility: hidden; } }
+@keyframes desk-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes desk-scan { from { transform: translateY(-2px); } to { transform: translateY(12px); } }
+@keyframes desk-bar { 0%, 100% { transform: scaleY(0.45); } 50% { transform: scaleY(1); } }
+@keyframes desk-spin { to { transform: rotate(360deg); } }
+@keyframes desk-draw { 0% { stroke-dashoffset: 40; opacity: 1; } 70% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
+@keyframes desk-slide { 0% { transform: translateX(-3px); opacity: 0.4; } 60% { transform: translateX(3px); opacity: 1; } 100% { transform: translateX(3px); opacity: 0; } }
+@keyframes desk-pulse { 0% { transform: scale(0.55); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+@keyframes desk-ring { 0% { transform: scale(1); opacity: 0.7; } 100% { transform: scale(1.05); opacity: 0; } }
+@keyframes desk-check { to { stroke-dashoffset: 0; } }
+
+/* CC-style shimmering verb: a light sweep across muted text. */
+.desk-shimmer {
+  font-weight: 600;
+  color: transparent;
+  background: linear-gradient(90deg, var(--ink-muted) 0%, var(--ink-muted) 38%, #ffffff 50%, var(--ink-muted) 62%, var(--ink-muted) 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: desk-shimmer 1.8s linear infinite;
+}
+.desk-timer { font-size: 10.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+
+/* Status line: orb + verb + elapsed */
+.desk-status {
+  align-self: flex-start;
+  display: flex; align-items: center; gap: 9px;
+  padding: 2px 2px; font-size: 12px; color: var(--ink-muted);
+  animation: desk-in 200ms var(--desk-ease) both;
+}
+.desk-status canvas { display: block; }
+
+/* Thinking: a spine that breathes while reasoning streams, then a one-line
+   summary that opens on click. The live window is bottom-anchored and fades
+   at the top so the newest thought is always what you see. */
+.desk-think {
+  position: relative;
+  align-self: stretch;
+  margin-left: 4px; padding-left: 12px;
+  border-left: 2px solid var(--panel-br);
+  font-size: 11.5px; color: var(--ink-faint);
+  animation: desk-in 200ms var(--desk-ease) both;
+}
+.desk-think.live { border-left-color: var(--mint); }
+.desk-think.live::before {
+  content: ""; position: absolute; left: -2px; top: 0; bottom: 0; width: 2px;
+  background: var(--mint); filter: blur(4px);
+  animation: desk-breathe 1.6s ease-in-out infinite;
+}
+.desk-think-head {
+  display: flex; align-items: center; gap: 8px;
+  background: none; border: none; padding: 0;
+  color: inherit; font: inherit; cursor: pointer; text-align: left;
+}
+.desk-think-stream {
+  max-height: 5.6em; overflow: hidden; margin-top: 4px;
+  display: flex; flex-direction: column; justify-content: flex-end;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 45%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 45%);
+}
+.desk-think-stream pre, .desk-think-full {
+  margin: 0; white-space: pre-wrap; font: inherit; font-style: italic; line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.desk-think-full { margin-top: 6px; max-height: 260px; overflow: auto; }
+.desk-chev {
+  display: inline-block; width: 0; height: 0;
+  border-left: 4px solid currentColor; border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent;
+  transition: transform 160ms var(--desk-ease);
+}
+.desk-think.open .desk-chev { transform: rotate(90deg); }
+
+/* Tool cards: --g is the family colour while running, emerald/rose when settled. */
+.desk-tool {
+  --g: var(--ink-muted);
+  position: relative;
+  align-self: stretch;
+  display: grid; grid-template-columns: 26px 1fr; align-items: center; gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--panel-br); border-radius: 10px;
+  background: var(--bg-2);
+  animation: desk-in 200ms var(--desk-ease) both;
+}
+.desk-tool.start { border-color: color-mix(in oklab, var(--g) 32%, var(--panel-br)); }
+.desk-tool.start.read   { --g: var(--chrome-2); }
+.desk-tool.start.market { --g: var(--emerald); }
+.desk-tool.start.search { --g: var(--mint); }
+.desk-tool.start.chart  { --g: var(--mint); }
+.desk-tool.start.nav    { --g: var(--chrome-2); }
+.desk-tool.start.write  { --g: var(--amber); }
+.desk-tool.done  { --g: var(--emerald); }
+.desk-tool.error {
+  --g: var(--rose);
+  border-color: color-mix(in oklab, var(--rose) 40%, transparent);
+  animation: desk-in 200ms var(--desk-ease) both, desk-shake 320ms var(--desk-ease) 200ms;
+}
+/* A write in flight: an expanding ring says "this touches the account". */
+.desk-tool.write.start::after {
+  content: ""; position: absolute; inset: -1px; border-radius: 11px;
+  border: 1px solid var(--amber); pointer-events: none;
+  animation: desk-ring 1.6s ease-out infinite;
+}
+.desk-glyph { width: 26px; height: 26px; display: grid; place-items: center; color: var(--g); }
+.desk-glyph svg { width: 20px; height: 20px; overflow: visible; }
+.desk-glyph .g-line { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; opacity: 0.55; }
+.desk-glyph .g-scan { fill: currentColor; opacity: 0.9; transform-box: fill-box; animation: desk-scan 1.1s linear infinite; }
+.desk-glyph .g-bar { fill: currentColor; transform-box: fill-box; transform-origin: bottom; animation: desk-bar 900ms ease-in-out infinite; animation-delay: calc(var(--i, 0) * 120ms); }
+.desk-glyph .g-sweep { transform-box: view-box; transform-origin: 10px 10px; animation: desk-spin 1.4s linear infinite; }
+.desk-glyph .g-path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: desk-draw 1.4s var(--desk-ease) infinite; }
+.desk-glyph .g-arrow { transform-box: fill-box; animation: desk-slide 900ms var(--desk-ease) infinite; }
+.desk-glyph .g-pulse { fill: none; stroke: currentColor; stroke-width: 1.4; transform-box: fill-box; transform-origin: center; animation: desk-pulse 1.4s ease-out infinite; }
+.desk-glyph .g-check { fill: none; stroke: var(--emerald); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 24; stroke-dashoffset: 24; animation: desk-check 320ms var(--desk-ease) forwards; }
+.desk-glyph .g-cross { fill: none; stroke: var(--rose); stroke-width: 2; stroke-linecap: round; }
+.desk-tool-body { display: flex; flex-direction: column; min-width: 0; }
+.desk-tool-label { font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk-tool-meta { font-size: 10px; color: var(--ink-faint); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desk-tool.error .desk-tool-meta { color: var(--rose); }
+
+/* Streaming answer caret + settled-turn footer */
+.desk-caret {
+  display: inline-block; width: 7px; height: 13px; margin-left: 2px; vertical-align: -2px;
+  border-radius: 1px; background: var(--emerald);
+  animation: desk-blink 1s steps(2, start) infinite;
+}
+.desk-footer { align-self: flex-start; padding: 0 4px; font-size: 10px; letter-spacing: 0.04em; color: var(--ink-faint); animation: desk-in 200ms var(--desk-ease) both; }
+.chat-confirm {
+  align-self: stretch;
+  border: 1px solid color-mix(in oklab, var(--amber) 45%, transparent);
+  background: color-mix(in oklab, var(--amber) 8%, var(--bg-2));
+  border-radius: 12px; padding: 10px 12px; font-size: 12.5px;
+}
+.chat-confirm .k { font-size: 9.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--amber); font-weight: 700; margin-bottom: 6px; }
+.chat-confirm .s { white-space: pre-wrap; color: var(--ink); line-height: 1.45; overflow-wrap: anywhere; }
+.chat-confirm .b { display: flex; gap: 8px; margin-top: 10px; justify-content: flex-end; }
+/* Waiting on the user: the amber edge breathes until the card is decided. */
+.chat-confirm.open { position: relative; animation: desk-in 200ms var(--desk-ease) both; }
+.chat-confirm.open::after {
+  content: ""; position: absolute; inset: -1px; border-radius: 12px;
+  border: 1px solid var(--amber); pointer-events: none;
+  animation: desk-breathe 1.8s ease-in-out infinite;
+}
+.chat-confirm.approved { border-color: color-mix(in oklab, var(--emerald) 45%, transparent); background: color-mix(in oklab, var(--emerald) 6%, var(--bg-2)); }
+.chat-confirm.approved .k { color: var(--emerald); }
+.chat-confirm.declined, .chat-confirm.stale { opacity: 0.55; }
+.chat-btn {
+  padding: 7px 15px; border-radius: 999px;
+  font-family: var(--font-archivo), "Archivo", system-ui, sans-serif;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+  cursor: pointer; border: 1px solid transparent;
+  transition: background 160ms, color 160ms;
+}
+.chat-btn.cta { background: #ffffff; color: #0c0c0d; }
+.chat-btn.cta:hover:not(:disabled) { background: var(--chrome-1); }
+.chat-btn.ghost { background: transparent; color: var(--ink-muted); border-color: var(--panel-br); }
+.chat-btn.ghost:hover:not(:disabled) { color: var(--ink); }
+.chat-btn.stop { background: var(--rose); color: #ffffff; }
+.chat-btn:disabled { opacity: 0.5; cursor: default; }
+.chat-chart {
+  align-self: stretch;
+  border: 1px solid var(--panel-br); border-radius: 12px;
+  background: var(--bg-2); padding: 10px 8px 6px 0;
+}
+.chat-chart .t { font-size: 11px; font-weight: 600; color: var(--ink-muted); padding: 0 0 6px 14px; }
+.chat-chart .legend { display: flex; gap: 14px; padding: 4px 0 2px 14px; font-size: 10px; color: var(--ink-muted); }
+.chat-chart .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.chat-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 16px 8px; }
+.chat-form {
+  display: flex; gap: 8px; align-items: flex-end;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--rule-hair);
+}
+.chat-form textarea {
+  flex: 1; resize: none;
+  background: var(--bg-2); color: var(--ink);
+  border: 1px solid var(--panel-br); border-radius: 12px;
+  padding: 9px 12px; font: inherit; font-size: 13px; line-height: 1.4;
+  max-height: 140px; outline: none;
+}
+.chat-form textarea:focus { border-color: var(--panel-br-strong); }
+@media (max-width: 760px) {
+  .chat-fab { right: 14px; bottom: 14px; }
+}
+
 /* --- Accessibility: kill all motion for reduced-motion users --- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; }

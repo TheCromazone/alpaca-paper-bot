@@ -3,7 +3,11 @@ param(
 )
 
 # Registers the AlpacaBot task with two triggers:
-#   1. At boot          - bot + API + dashboard auto-restore after reboot
+#   1. At logon         - bot + API + dashboard auto-restore after reboot.
+#                          (Not AtStartup: the task runs with an interactive
+#                          token, so a boot trigger fires before anyone is
+#                          signed in and is silently refused. 2026-09-09 reboot
+#                          at 02:32 PT lost a full trading day this way.)
 #   2. Weekdays 06:25   - pre-open health check; IgnoreNew makes it a no-op
 #                          when the bot is already alive
 #
@@ -14,7 +18,7 @@ $TaskName = 'AlpacaBot'
 
 $action = New-ScheduledTaskAction -Execute $BotPath
 
-$trigBoot   = New-ScheduledTaskTrigger -AtStartup
+$trigBoot   = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $trigDaily  = New-ScheduledTaskTrigger -Weekly -At '06:25' `
               -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday
 
@@ -44,7 +48,7 @@ Register-ScheduledTask `
 
 Write-Host ''
 Write-Host ('Registered: ' + $TaskName + ' with two triggers')
-Write-Host '  - At PC boot (auto-start after reboot, even if PC was sleeping)'
+Write-Host '  - At logon (auto-start after reboot once you sign in)'
 Write-Host '  - Weekdays 06:25 local time (pre-open health check)'
 Write-Host ('Stop with:  schtasks /Delete /TN ' + $TaskName + ' /F')
 

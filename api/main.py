@@ -5,15 +5,22 @@ only — this service is not intended for internet exposure.
 """
 from __future__ import annotations
 
+import asyncio
+import json
 import re
+import threading
+import time
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import AsyncIterator, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 
+from bot import schedule as schedule_mod
+from bot.company import get_profile
 from bot.config import (
     LLM_MAX_GROSS_EXPOSURE_PCT,
     LLM_MAX_POSITIONS,
@@ -24,7 +31,6 @@ from bot.config import (
 )
 from bot.db import (
     BotSetting,
-    CompanyProfile,
     Decision,
     EarningsCalendar,
     EarningsHistory,
@@ -41,11 +47,13 @@ from bot.db import (
     init_db,
     set_setting,
 )
+from bot.llm import chat_agent, ollama_client
 from bot.llm import memory as llm_memory
 from bot.risk import RISK_APPETITE_KEY, appetite_profile
 from bot.manual_trade import ManualTradeError, manual_trade
 from bot.performance import (
     benchmark_since_inception,
+    despike_equity,
     realized_performance,
     signal_attribution,
 )
@@ -286,43 +294,11 @@ def portfolio_summary() -> dict:
             }
 
 
-def _despike_equity(rows: list) -> list:
-    """Drop transient equity glitches from the snapshot series.
-
-    Jul-7-2026: Alpaca's account endpoint reported cash-only equity
-    (~$34.6k vs ~$54.5k real) for ~5 hours before recovering — the sync job
-    faithfully wrote the garbage. With 5%-position caps a real ±20% move in
-    one 15-min sync interval is impossible, so: a run that deviates >20%
-    from the last accepted level AND later returns to within 10% of it is a
-    data glitch and gets dropped. A move that never comes back is treated as
-    real and kept. Raw rows stay untouched in the DB."""
-    out: list = []
-    last_good: float | None = None
-    i, n = 0, len(rows)
-    while i < n:
-        eq = rows[i].equity
-        if last_good is None or not last_good or abs(eq / last_good - 1) <= 0.20:
-            out.append(rows[i])
-            last_good = eq
-            i += 1
-            continue
-        j = i
-        while j < n and abs(rows[j].equity / last_good - 1) > 0.10:
-            j += 1
-        if j < n:
-            i = j  # glitch run — skip it entirely
-        else:
-            out.append(rows[i])  # sustained move — real, keep
-            last_good = eq
-            i += 1
-    return out
-
-
 @app.get("/portfolio/history")
 def portfolio_history(days: int = Query(30, ge=1, le=365)) -> list[dict]:
     """Equity history + SPY close for P&L vs SPY. Glitch snapshots are
-    filtered out (see _despike_equity) so charts and drawdown stats reflect
-    the market, not broker sync hiccups."""
+    filtered out (see bot.performance.despike_equity) so charts and
+    drawdown stats reflect the market, not broker sync hiccups."""
     since = datetime.now(timezone.utc) - timedelta(days=days)
     with SessionLocal() as s:
         rows = s.scalars(
@@ -332,7 +308,7 @@ def portfolio_history(days: int = Query(30, ge=1, le=365)) -> list[dict]:
         ).all()
     return [
         {"at": _iso_utc(r.at), "equity": r.equity, "spy_close": r.spy_close}
-        for r in _despike_equity(rows)
+        for r in despike_equity(rows)
     ]
 
 
@@ -779,77 +755,18 @@ def tape(limit: int = 16) -> list[dict]:
 # Company dossier + market recap (dashboard v2 — holdings detail & Closing Bell)
 # ---------------------------------------------------------------------------
 
-_PROFILE_TTL = timedelta(days=30)
-_TICKER_RX = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
-
-
-def _fetch_profile_yf(ticker: str) -> dict | None:
-    """Pull company metadata from yfinance. Returns None on any failure —
-    callers fall back to a stale cache row or 404. Import is deferred so the
-    API still boots if yfinance is missing/broken."""
-    try:
-        import yfinance as yf
-        info = yf.Ticker(ticker).info or {}
-    except Exception as exc:
-        from loguru import logger as _logger
-        _logger.warning("yfinance profile fetch failed for {}: {}", ticker, exc)
-        return None
-    name = info.get("longName") or info.get("shortName")
-    description = info.get("longBusinessSummary")
-    if not name and not description:
-        return None
-    return {
-        "name": name,
-        "sector": info.get("sector"),
-        "industry": info.get("industry"),
-        "description": description,
-        "website": info.get("website"),
-        "exchange": info.get("exchange"),
-        "country": info.get("country"),
-        "market_cap": info.get("marketCap"),
-        "employees": info.get("fullTimeEmployees"),
-    }
-
-
-def _profile_dict(row: CompanyProfile) -> dict:
-    return {
-        "ticker": row.ticker,
-        "name": row.name,
-        "sector": row.sector,
-        "industry": row.industry,
-        "description": row.description,
-        "website": row.website,
-        "exchange": row.exchange,
-        "country": row.country,
-        "market_cap": row.market_cap,
-        "employees": row.employees,
-        "fetched_at": _iso_utc(row.fetched_at),
-    }
-
-
 @app.get("/company/{ticker}")
 def company(ticker: str) -> dict:
     """Company profile for the holdings dossier — read-through cache over
-    yfinance with a 30-day TTL. Serves a stale row rather than erroring when
-    yfinance is unreachable; 404 only when we have nothing at all."""
-    ticker = ticker.upper().strip()
-    if not _TICKER_RX.match(ticker):
-        raise HTTPException(400, f"invalid ticker {ticker!r}")
-    now = datetime.now(timezone.utc)
-    with SessionLocal() as s:
-        row = s.get(CompanyProfile, ticker)
-    fetched = row.fetched_at if row else None
-    if fetched is not None and fetched.tzinfo is None:
-        fetched = fetched.replace(tzinfo=timezone.utc)
-    if fetched is None or (now - fetched) > _PROFILE_TTL:
-        data = _fetch_profile_yf(ticker)
-        if data:
-            with SessionLocal.begin() as s:
-                row = s.merge(CompanyProfile(ticker=ticker, fetched_at=now, **data))
-        elif row is None:
-            raise HTTPException(404, f"no profile available for {ticker}")
-        # else: yfinance failed but we hold a stale row — serve it.
-    return _profile_dict(row)
+    yfinance with a 30-day TTL (bot.company). Serves a stale row rather than
+    erroring when yfinance is unreachable; 404 only when we have nothing."""
+    try:
+        prof = get_profile(ticker)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    if prof is None:
+        raise HTTPException(404, f"no profile available for {ticker.upper().strip()}")
+    return prof
 
 
 _ANALYST_RX = re.compile(
@@ -1160,57 +1077,13 @@ def memory_file(name: str) -> dict:
     }
 
 
-# Canonical routine schedule — mirrors what ``bot/main.py`` will register at
-# Phase 5 cutover. Exposed via the API so the dashboard can countdown to the
-# next firing without needing to peek at APScheduler internals over RPC.
-# Times are in America/New_York; cron-style tuple (day_of_week, hour, minute).
-_ROUTINE_SCHEDULE: list[dict] = [
-    {"name": "premarket",     "day_of_week": "mon-fri", "hour": 7,  "minute": 0},
-    {"name": "execute",       "day_of_week": "mon-fri", "hour": 9,  "minute": 30},
-    {"name": "midday",        "day_of_week": "mon-fri", "hour": 13, "minute": 0},
-    {"name": "close",         "day_of_week": "mon-fri", "hour": 16, "minute": 0},
-    {"name": "weekly_review", "day_of_week": "fri",     "hour": 17, "minute": 0},
-]
-
-
-def _next_firing_utc(entry: dict) -> datetime:
-    """Compute the next UTC datetime that matches the given cron tuple.
-
-    Uses APScheduler's ``CronTrigger`` with ``timezone="America/New_York"``
-    so DST is automatic; returns the tz-aware UTC equivalent.
-    """
-    from apscheduler.triggers.cron import CronTrigger
-    trig = CronTrigger(
-        day_of_week=entry["day_of_week"],
-        hour=entry["hour"],
-        minute=entry["minute"],
-        timezone="America/New_York",
-    )
-    now = datetime.now(timezone.utc)
-    fire = trig.get_next_fire_time(None, now)  # previous_fire_time=None
-    return fire.astimezone(timezone.utc)
-
-
 @app.get("/routines/next")
 def routines_next() -> dict:
-    """Return the next-firing time for each routine + which one is next up.
-
-    Dashboard renders the next-up countdown prominently and lists the other
-    four in a smaller schedule strip.
-    """
+    """Next-firing time for each routine + which one is next up. The
+    schedule itself lives in ``bot.schedule`` (America/New_York cron
+    tuples, shared with the chat agent's status tool)."""
     now = datetime.now(timezone.utc)
-    entries: list[dict] = []
-    for entry in _ROUTINE_SCHEDULE:
-        fire_utc = _next_firing_utc(entry)
-        entries.append({
-            "name": entry["name"],
-            "day_of_week": entry["day_of_week"],
-            "hour": entry["hour"],
-            "minute": entry["minute"],
-            "next_fire_utc": _iso_utc(fire_utc),
-            "seconds_until": max(0, int((fire_utc - now).total_seconds())),
-        })
-    entries.sort(key=lambda e: e["seconds_until"])
+    entries = schedule_mod.next_routines(now)
     return {
         "now_utc": _iso_utc(now),
         "routines_enabled": settings.llm_routines_enabled,
@@ -1271,3 +1144,131 @@ def trade_manual(req: ManualTradeRequest) -> dict:
         from loguru import logger as _logger
         _logger.exception("manual_trade failed: {}", exc)
         raise HTTPException(status_code=500, detail=f"internal error: {exc}")
+
+
+# ---------------------------------------------------------------------------
+# The Desk — dashboard chat agent on local Ollama, streamed over SSE.
+# ---------------------------------------------------------------------------
+# Sessions are in-process (the drawer keeps its own transcript); the agent
+# runs in a worker thread and hands events to the async generator through
+# an asyncio.Queue. A client disconnect flips the cancel flag so the Ollama
+# stream is closed rather than left generating into the void.
+
+_chat_sessions: dict[str, chat_agent.ChatSession] = {}
+_CHAT_SESSION_CAP = 32
+_SSE_HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Connection": "keep-alive"}
+
+
+def _chat_session(sid: str | None, model: str | None) -> chat_agent.ChatSession:
+    s = _chat_sessions.get(sid or "")
+    if s is None or (model and s.model != model):
+        s = chat_agent.ChatSession(model=model or settings.chat_model)
+        _chat_sessions[s.id] = s
+        while len(_chat_sessions) > _CHAT_SESSION_CAP:
+            oldest = min(_chat_sessions.values(), key=lambda x: x.last_used)
+            _chat_sessions.pop(oldest.id, None)
+    s.last_used = time.time()
+    return s
+
+
+def _sse(ev: dict) -> str:
+    return f"data: {json.dumps(ev, default=str)}\n\n"
+
+
+async def _chat_stream(request: Request, session: chat_agent.ChatSession, work) -> "AsyncIterator[str]":
+    loop = asyncio.get_running_loop()
+    q: asyncio.Queue = asyncio.Queue()
+    cancel = threading.Event()
+
+    def emit(ev: dict | None) -> None:
+        loop.call_soon_threadsafe(q.put_nowait, ev)
+
+    def runner() -> None:
+        try:
+            work(emit, cancel)
+        except Exception as exc:
+            from loguru import logger as _logger
+            _logger.exception("desk chat crashed: {}", exc)
+            emit({"t": "error", "message": f"{exc.__class__.__name__}: {exc}"})
+        finally:
+            session.lock.release()
+            emit({"t": "done"})
+            emit(None)
+
+    threading.Thread(target=runner, daemon=True, name="desk-chat").start()
+    yield _sse({"t": "sid", "sid": session.id, "model": session.model})
+    while True:
+        try:
+            ev = await asyncio.wait_for(q.get(), timeout=1.0)
+        except asyncio.TimeoutError:
+            if await request.is_disconnected():
+                cancel.set()
+                return
+            yield ": ping\n\n"
+            continue
+        if ev is None:
+            return
+        yield _sse(ev)
+
+
+class ChatRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=8000)
+    sid: Optional[str] = None
+    model: Optional[str] = None
+
+
+class ChatConfirmRequest(BaseModel):
+    sid: str
+    id: str
+    approved: bool
+
+
+@app.get("/chat/status")
+def chat_status() -> dict:
+    models = ollama_client.list_models()
+    names = [m["name"] for m in models]
+    default = settings.chat_model if settings.chat_model in names else (names[0] if names else None)
+    # If another local app has our model resident at a different context
+    # size, Ollama reloads it on the first Desk turn (~20 s). Surface that.
+    resident = next((m for m in ollama_client.loaded() if m["name"] == default), None) if default else None
+    return {
+        "ok": bool(models),
+        "url": settings.ollama_url,
+        "models": models,
+        "default": default,
+        "num_ctx": settings.chat_num_ctx,
+        "loaded_context": resident["context_length"] if resident else None,
+        "hint": None if models else f"Ollama is not reachable at {settings.ollama_url} — run `ollama serve`",
+    }
+
+
+def _acquire(session: chat_agent.ChatSession) -> None:
+    if not session.lock.acquire(blocking=False):
+        raise HTTPException(409, "the Desk is still answering — press Stop first")
+
+
+@app.post("/chat")
+async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
+    if not ollama_client.list_models():
+        raise HTTPException(503, f"Ollama is not reachable at {settings.ollama_url} — run `ollama serve`")
+    session = _chat_session(req.sid, req.model)
+    _acquire(session)
+    chat_agent.abandon_pending(session)  # a new message supersedes an unconfirmed card
+    session.messages.append({"role": "user", "content": req.text.strip()})
+    return StreamingResponse(
+        _chat_stream(request, session, lambda emit, cancel: chat_agent.run(session, emit, cancel)),
+        media_type="text/event-stream", headers=_SSE_HEADERS,
+    )
+
+
+@app.post("/chat/confirm")
+async def chat_confirm(req: ChatConfirmRequest, request: Request) -> StreamingResponse:
+    session = _chat_sessions.get(req.sid)
+    if session is None or session.pending is None or session.pending.call["id"] != req.id:
+        raise HTTPException(409, "that action is no longer pending")
+    _acquire(session)
+    session.last_used = time.time()
+    return StreamingResponse(
+        _chat_stream(request, session, lambda emit, cancel: chat_agent.resolve_pending(session, req.approved, emit, cancel)),
+        media_type="text/event-stream", headers=_SSE_HEADERS,
+    )

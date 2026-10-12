@@ -14,7 +14,7 @@ Each routine is an LLM tool-use loop persisted as one `LLMRun` row. Since the
 2026-05-20 cutover the live backend is **OpenAI Codex OAuth** (`LLM_PROVIDER=codex_oauth`,
 model `gpt-5.6-terra` since 2026-07-20, $0/call under the ChatGPT Plus subscription — `usd_cost` in
 `llm_runs` is legitimately 0.0). The Anthropic Claude path remains a fallback:
-flip `LLM_PROVIDER=anthropic` in `.env` if Codex breaks.
+flip `LLM_PROVIDER=anthropic` in `.env` if Codex breaks. That path is `claude-opus-5-5` and needs Anthropic credits first; see the cost section.
 Times are anchored to `America/New_York` so DST is automatic, and each daily
 routine is skipped (JobRun status `skipped`) on NYSE holidays.
 
@@ -126,9 +126,11 @@ When extending `bot/llm/tools.py`:
 
 ## Anthropic / cost guardrails
 
-- Model: `claude-opus-4-7`. Cost table baked into `bot/llm/anthropic_client.py` ($15/M input, $75/M output, $1.50/M cache read, $18.75/M cache write, ~$10/1000 web searches).
+- Model: `claude-opus-5-5` (since 2026-09-22). Thinking is always on; `effort` is the depth/cost dial, set per routine in `LLM_EFFORT_BY_ROUTINE` (API default is `medium`). `LLM_MAX_OUTPUT_TOKENS` (8000) has to cover thinking + reply. A turn that hits it, or comes back `refusal`, fails the run without executing that turn's tool calls; `pause_turn` (server web search) is resumed. Per-model price table in `bot/llm/anthropic_client.py` (Opus 5.5: $4/M input, $20/M output, $0.20/M cache read, $5/M 5-min cache write, ~$10/1000 web searches); each turn is priced by the model that actually served it.
+- Every request opts into server-side refusal fallbacks (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`), so a classifier false positive (e.g. bio on a biotech name) gets re-served by another Opus instead of failing the routine. It also uses top-level automatic prompt caching on top of the strategy-block breakpoint, and `web_search_20260209` (dynamic filtering).
+- **As of 2026-09-22 the Anthropic credit balance is zero**: the key is valid and lists Opus 5.5, but every Messages call 400s until credits are bought. Don't flip `LLM_PROVIDER=anthropic` before then.
 - Daily cap: `LLM_DAILY_USD_BUDGET` (default $12). Runner's `_today_usd_spent()` sums all of today's LLMRun rows + the in-flight accumulator before each tool iteration; halts with `status='budget_halt'` when exceeded.
-- The user's Anthropic org has hit the **30k input-tokens/min rate limit** on Opus routines. Mitigations already in place: SDK `max_retries=8`, 6s `LLM_TURN_THROTTLE_SECONDS` between turns (in `bot/config.py`, applied in `bot/llm/runner.py` after the first turn), tool-result caps (`LLM_MAX_TOOL_RESULT_NEWS=8`, `LLM_MAX_TOOL_RESULT_SIGNALS=10`). If you're still seeing 429s, lower `max_tokens` per turn or reduce iteration ceiling — don't disable the throttle. Verified working: Apr-27 smoke run did 17 turns in ~100s, status=ok, ~74% cache-hit ratio.
+- The user's Anthropic org has hit the **30k input-tokens/min rate limit** on Opus routines. Mitigations already in place: SDK `max_retries=8`, 12s `LLM_TURN_THROTTLE_SECONDS` between turns (in `bot/config.py`, applied in `bot/llm/runner.py` after the first turn), tool-result caps (`LLM_MAX_TOOL_RESULT_NEWS=8`, `LLM_MAX_TOOL_RESULT_SIGNALS=10`), and transcript caching (cache reads don't count toward input-tokens/min). If you're still seeing 429s, lower the routine's effort or reduce the iteration ceiling. Don't cut `max_tokens` (thinking needs the room) and don't disable the throttle. Verified working: Apr-27 smoke run did 17 turns in ~100s, status=ok, ~74% cache-hit ratio.
 
 ## Dashboard QA — Playwright suite
 

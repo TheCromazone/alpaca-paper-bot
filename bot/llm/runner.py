@@ -16,6 +16,7 @@ from loguru import logger
 from sqlalchemy import func, select
 
 from bot.config import (
+    LLM_EFFORT_BY_ROUTINE,
     LLM_MAX_TOOL_ITERATIONS,
     LLM_TURN_THROTTLE_SECONDS,
     LLM_PREMARKET_MAX_ITERATIONS,
@@ -27,7 +28,6 @@ from bot.config import (
 from bot.db import LLMRun, SessionLocal
 from bot.llm import prompts, tools
 from bot.llm.anthropic_client import AnthropicClient
-from bot.llm.anthropic_client import compute_cost_usd as _anthropic_cost
 
 try:
     from anthropic import RateLimitError as _RateLimitError  # SDK >=0.40
@@ -76,21 +76,6 @@ def _args_summary(args: dict) -> dict:
         else:
             out[k] = v
     return out
-
-
-def _compute_cost(provider: str, usage: dict) -> float:
-    """Per-token USD cost for the active provider.
-
-    Codex via Plus is flat-fee; tokens are still counted for observability
-    but the dollar figure is always 0.0 so the daily-budget guard never
-    fires on that path.
-    """
-    if provider == "codex_oauth":
-        return 0.0
-    return _anthropic_cost(
-        usage["input"], usage["output"],
-        usage["cache_read"], usage["cache_write"], usage["web_search"],
-    )
 
 
 def run_routine(routine: str) -> int:
@@ -161,10 +146,16 @@ def run_routine(routine: str) -> int:
         from bot.llm.openai_client import CodexClient  # local import — keeps anthropic-only deploys lighter
         client: Any = CodexClient(model=active_model)
     else:
-        client = AnthropicClient(model=active_model)
+        client = AnthropicClient(
+            model=active_model,
+            effort=LLM_EFFORT_BY_ROUTINE.get(routine, "medium"),
+        )
 
-    # Accumulators persisted to the row at the end.
+    # Accumulators persisted to the row at the end. Cost is summed per turn
+    # (priced by the model that served it); Codex/Plus turns cost 0.0, so the
+    # daily-budget guard never fires on that path.
     usage = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "web_search": 0}
+    usd_cost = 0.0
     tool_trace: list[dict] = []
     final_text = ""
     status = "ok"
@@ -183,13 +174,12 @@ def run_routine(routine: str) -> int:
 
             # Budget guard: recompute each iteration. (Codex/Plus path
             # returns 0.0 — the guard never fires; that's intentional.)
-            in_flight_cost = _compute_cost(provider, usage)
-            if provider != "codex_oauth" and spent_already + in_flight_cost > budget:
+            if provider != "codex_oauth" and spent_already + usd_cost > budget:
                 logger.warning(
                     "run_routine({}): budget halt at step {} — spent ${:.3f} "
                     "(pre=${:.3f} + step=${:.3f}) > budget ${}",
-                    routine, step, spent_already + in_flight_cost,
-                    spent_already, in_flight_cost, budget,
+                    routine, step, spent_already + usd_cost,
+                    spent_already, usd_cost, budget,
                 )
                 status = "budget_halt"
                 break
@@ -236,10 +226,30 @@ def run_routine(routine: str) -> int:
             usage["cache_read"]   += turn.cache_read_tokens
             usage["cache_write"]  += turn.cache_write_tokens
             usage["web_search"]   += turn.web_search_calls
+            usd_cost              += turn.usd_cost
 
             # Append the assistant turn verbatim so the next call sees the
-            # full conversation (tool_use ids, etc.).
+            # full conversation (tool_use ids, thinking blocks, etc.).
             messages.append({"role": "assistant", "content": turn.content})
+
+            if turn.stop_reason == "pause_turn":
+                # The server-side web_search loop paused mid-turn. Re-send the
+                # conversation as-is (no "continue" message) and it resumes.
+                continue
+            if turn.stop_reason in ("refusal", "max_tokens"):
+                # Never execute tool calls from a refused or truncated turn —
+                # a cut-off place_buy could carry a half-written notional.
+                status = "failed"
+                if turn.stop_reason == "refusal":
+                    category = (turn.stop_details or {}).get("category")
+                    error_msg = f"refusal (category={category})"
+                else:
+                    error_msg = (
+                        "hit max_tokens mid-turn; raise LLM_MAX_OUTPUT_TOKENS "
+                        "or lower the routine's effort"
+                    )
+                logger.warning("run_routine({}): {}", routine, error_msg)
+                break
 
             # Collect tool_use blocks, dispatch handlers, collect tool_results.
             tool_uses = [b for b in turn.content if b.get("type") == "tool_use"]
@@ -316,9 +326,6 @@ def run_routine(routine: str) -> int:
         logger.exception("run_routine({}) crashed: {}", routine, exc)
         status = "failed"
         error_msg = repr(exc)
-
-    # Final cost computation (provider-aware; codex_oauth returns 0.0).
-    usd_cost = _compute_cost(provider, usage)
 
     with SessionLocal.begin() as s:
         row = s.get(LLMRun, run_id)

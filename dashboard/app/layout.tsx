@@ -5,6 +5,7 @@ import { Providers } from "./providers";
 import { TickerStrip } from "@/components/TickerStrip";
 import { Masthead } from "@/components/Masthead";
 import { Nav } from "@/components/Nav";
+import { ChatDock } from "@/components/ChatDock";
 
 // Cinzel: serif display face used for the CROMAZ wordmark + every section
 // title. Replaces the old Fraunces — Cinzel's Roman-monumental shapes pair
@@ -113,6 +114,7 @@ export default function RootLayout({
               </span>
             </footer>
           </div>
+          <ChatDock />
         </Providers>
       </body>
     </html>

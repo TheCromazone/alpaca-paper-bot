@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # as a fallback — flip LLM_PROVIDER=anthropic if codex breaks.
     llm_provider: str = Field("codex_oauth", alias="LLM_PROVIDER")
     anthropic_api_key: str = Field("", alias="ANTHROPIC_API_KEY")
-    llm_model: str = Field("claude-opus-4-7", alias="LLM_MODEL")
+    llm_model: str = Field("claude-opus-5-5", alias="LLM_MODEL")
     llm_model_codex: str = Field("gpt-5.5", alias="LLM_MODEL_CODEX")
     llm_daily_usd_budget: float = Field(5.00, alias="LLM_DAILY_USD_BUDGET")
     # Feature flag — set to true only after Phase 5 cutover. Until then,
@@ -58,6 +58,21 @@ class Settings(BaseSettings):
     # configured backend (Codex OAuth / Anthropic).
     google_ai_api_key: str = Field("", alias="GOOGLE_AI_API_KEY")
     gemini_model: str = Field("gemini-2.5-flash", alias="GEMINI_MODEL")
+
+    # ---------- Dashboard chat agent ("the Desk") ----------
+    # Local Ollama model behind the dashboard's chat drawer. Separate from the
+    # routines' provider on purpose: $0, offline, and it never places an
+    # order without a confirmation card. See bot/llm/chat_agent.py.
+    ollama_url: str = Field("http://127.0.0.1:11434", alias="OLLAMA_URL")
+    chat_model: str = Field("qwen3.8:27b", alias="CHAT_MODEL")
+    # 48k fits the RTX 5090 alongside the 17 GB model (~25 GB total). The
+    # fixed overhead is ~5k tokens (system prompt + 30 tool schemas) and the
+    # rebalance-plan turn alone ran 15.7k prompt + 12.5k thinking/output
+    # (28k) on 2026-09-14; the old 24k window went silent
+    # (done_reason=length). Ollama reloads the model (~20 s) whenever another
+    # app requests it with a different num_ctx — keep other local apps
+    # (JobPilot) on the same number to avoid ping-pong.
+    chat_num_ctx: int = Field(49152, alias="CHAT_NUM_CTX")
 
 
 settings = Settings()
@@ -364,6 +379,25 @@ LLM_MEMORY_READ_MAX_CHARS = 24_000
 # turns/min worst-case, comfortably under 30k/min for ~5k-token turns.
 LLM_TURN_THROTTLE_SECONDS = 12     # was 6
 
+# Anthropic path, Opus 5.5 (2026-09-22). Thinking is always on and counts
+# toward max_tokens, so the old 4096 cap would truncate turns. 8000 keeps one
+# turn inside the tier-1 Opus output-tokens/min allowance (8k); raise to
+# 16000 once the org is tier 2+. A turn that still hits the cap fails the run
+# instead of executing a possibly-truncated tool call.
+LLM_MAX_OUTPUT_TOKENS = 8000
+
+# Effort is Opus 5.5's thinking-depth dial (API default "medium", which beats
+# Opus 5 at "high"). Money decisions and the weekly post-mortem get "high";
+# premarket stays at "medium" because it's the heaviest routine and the one
+# that runs into rate limits; close only logs P/L.
+LLM_EFFORT_BY_ROUTINE = {
+    "premarket": "medium",
+    "execute": "high",
+    "midday": "medium",
+    "close": "low",
+    "weekly_review": "high",
+}
+
 # Tighter iteration cap for premarket only — that routine is the heaviest
 # (web_search + multiple news/signals fetches) and most prone to running
 # itself into the rate limit. Other routines stick with LLM_MAX_TOOL_ITERATIONS.
@@ -375,6 +409,19 @@ LLM_PREMARKET_MAX_ITERATIONS = 12  # was 20 (default)
 LLM_RATE_LIMIT_BACKOFF_BASE = 8    # seconds; sleep = base * 2**attempt
 LLM_RATE_LIMIT_BACKOFF_MAX  = 90   # cap (seconds)
 LLM_RATE_LIMIT_RETRIES      = 3
+
+# Dashboard chat agent — tool-loop ceiling per user message and the
+# read-timeout for one Ollama turn (a cold 27B load can take ~30s before
+# the first token; a long think + tool turn can run minutes).
+CHAT_MAX_STEPS = 12
+CHAT_TURN_TIMEOUT_SECONDS = 600
+CHAT_FETCH_PAGE_MAX_CHARS = 6000
+# Context budget. One tool result is capped (memory files keep their tail),
+# and once the transcript passes the budget the oldest tool outputs are
+# stubbed so the window never fills: 60k chars ≈ 15k tokens, leaving the
+# ~5k fixed overhead plus generation/thinking headroom inside a 32k window.
+CHAT_TOOL_RESULT_MAX_CHARS = 8_000
+CHAT_TRANSCRIPT_MAX_CHARS = 60_000
 
 # Signal weights (see plan's composite_score formula)
 WEIGHT_NEWS = 0.35

@@ -13,8 +13,8 @@ The README describes a *retired* composite-score quant strategy (every-5-min tic
 Each routine is an LLM tool-use loop persisted as one `LLMRun` row. Since the
 2026-05-20 cutover the live backend is **OpenAI Codex OAuth** (`LLM_PROVIDER=codex_oauth`,
 model `gpt-5.6-terra` since 2026-07-20, $0/call under the ChatGPT Plus subscription — `usd_cost` in
-`llm_runs` is legitimately 0.0). The Anthropic Claude path remains a fallback:
-flip `LLM_PROVIDER=anthropic` in `.env` if Codex breaks.
+`llm_runs` is legitimately 0.0). The Anthropic Claude path (`claude-opus-5-5`) remains a fallback:
+flip `LLM_PROVIDER=anthropic` in `.env` if Codex breaks. It needs Anthropic credits first; see the cost section.
 Times are anchored to `America/New_York` so DST is automatic, and each daily
 routine is skipped (JobRun status `skipped`) on NYSE holidays.
 
@@ -34,6 +34,69 @@ A routine whose `LLMRun` ends `failed` on a transient provider error (Codex "ove
 - **Hard invariants** (`bot/risk.py:assess_llm_buy`, pure and unit-tested): 25-position max, gross exposure ≤ 90%, cash reserve ≥ 8%, sector ≤ 25% (unmapped "Other" tickers exempt), 2-day earnings blackout, 120-char thesis, 3-day wash window on re-entry buys only (sells are never blocked), duplicate same-side open order refused, bond-ETF avoidance. `GET /risk/limits` exposes these so the dashboard's RiskMonitor can't drift from code.
 
 `memory/` holds four committed markdown files that *are* the bot's persistent state across restarts: `strategy.md` (rulebook, hand-authored, never written by the LLM), `portfolio.md` (regenerated every trading routine), `trade_log.md` (append-only by tool handlers), `research_log.md` (append-only daily ledger). The runner injects `strategy.md` behind an Anthropic prompt-cache breakpoint, so the second routine of the day reads the rulebook at cache-read pricing.
+
+## The Desk — in-dashboard chat agent (local Ollama)
+
+A floating "THE DESK" pill on every dashboard page opens an agentic chat drawer
+backed by **local Ollama** (`CHAT_MODEL=qwen3.8:27b`, `OLLAMA_URL`, `CHAT_NUM_CTX`
+in `.env`; $0, offline). It is deliberately separate from the routines' provider.
+Design spec: `docs/superpowers/specs/2026-09-14-dashboard-chat-agent-design.md`.
+
+- `bot/llm/ollama_client.py` — streaming `/api/chat` with tools + `think`.
+- `bot/llm/chat_tools.py` — the chat registry (30 tools). Reads run at once
+  (status, portfolio + theses + `cash_pct`, `get_market_snapshot` = live
+  index/haven/sector-ETF tape from Alpaca with 1d/5d/20d moves, trades,
+  LLM-run history, news, signals, earnings, memory files, equity/price
+  history, company lookup, web search, page fetch). `show_chart` builds a
+  series server-side and emits a `chart` event the drawer renders with
+  recharts; `open_page` navigates. **Write tools are confirm-gated**:
+  `place_trade` (one order), `place_trades` (a plan of ≤12 orders on ONE
+  card with totals + resulting cash %; the rebalance path), `set_risk_appetite`,
+  `set_trailing_stop`, `cancel_order`, `append_research_note`,
+  `edit_strategy` (verbatim find/replace or append, keeps `strategy.md.bak`),
+  `run_routine` (fires a routine in a background thread of the API process).
+  `describe()` validates and words the card; `run()` executes only after
+  approval. Manual orders default to `allow_after_hours=true` — the card is
+  the consent, a closed market queues instead of stalling. Same
+  trust-boundary rule as `tools.py`: caps live in handlers.
+- `bot/llm/chat_agent.py` — session + loop. Stops at the first write tool,
+  emits `confirm`, resumes from `POST /chat/confirm`. System prompt is
+  rebuilt per request from live state (book, dial, regime, next/last run,
+  full `strategy.md`). **Context budget** (the 2026-09-14 "can't look up data
+  or trade" failure was the 24k window filling mid-thought — the plan turn
+  alone is ~28k tokens with thinking): `CHAT_NUM_CTX` 49152 (fits the 5090
+  at ~23 GB, 100% GPU), each tool result capped at `CHAT_TOOL_RESULT_MAX_CHARS` (memory
+  files keep their tail), the transcript compacted past
+  `CHAT_TRANSCRIPT_MAX_CHARS` by stubbing the oldest tool outputs, and a
+  `done_reason=length` turn with no output compacts harder and retries
+  once. `ollama_client.py` logs one `desk turn` line per model call in
+  `api.log` (done_reason, tokens, tool calls) — read that first when the
+  Desk "goes quiet". **Shared GPU caveat:** the JobPilot stack
+  (`job search ai help/job-search-pipeline`, port 7777) runs the same
+  `qwen3.8:27b` at `num_ctx` 24576 with a 30-min keep-alive. Ollama reloads
+  the model (~20 s) whenever a request arrives with a different `num_ctx`,
+  so the two apps ping-pong; `/chat/status` exposes `loaded_context` and the
+  drawer's state line says "another app holds the model at 24k" when that
+  is the case. Fix is to put both apps on the same number.
+- `api/main.py` — `GET /chat/status`, `POST /chat`, `POST /chat/confirm`
+  (SSE; worker thread → asyncio queue; client disconnect cancels the Ollama
+  stream). Sessions are in-process; the drawer persists its transcript in
+  `localStorage` (`cromaz_desk_v1`).
+- Dashboard: `components/ChatDock.tsx` (mounted in `layout.tsx`),
+  `components/DeskActivity.tsx` (the live "train of thought": `thinking-orbs`
+  status line with a per-phase orb, streaming/collapsing reasoning block,
+  per-tool-family animated cards, turn footer), `components/ChatChart.tsx`,
+  `lib/chat.ts`, `.chat-*` / `.desk-*` styles in `globals.css`. Tool names
+  map to a family (read / market / search / chart / nav / write) in
+  `DeskActivity.tsx:FAMILY` — add new tools there so they get the right
+  glyph. Any write flips `ctx.changed` → the drawer invalidates every
+  TanStack query when the stream ends.
+- Shared helpers extracted for it: `bot/schedule.py` (routine cron table,
+  used by `/routines/next`), `bot/company.py` (yfinance profile cache, used
+  by `/company/{ticker}`), `bot.performance.despike_equity`.
+- Tests: `tests/test_chat_agent.py` (fake Ollama turns + fake registry).
+  Manual smoke: ask "where is the dial set?" — expect one `get_bot_status`
+  call and an answer in ~25s once the model is warm.
 
 ## Signal sources fed to the LLM
 
@@ -126,9 +189,11 @@ When extending `bot/llm/tools.py`:
 
 ## Anthropic / cost guardrails
 
-- Model: `claude-opus-4-7`. Cost table baked into `bot/llm/anthropic_client.py` ($15/M input, $75/M output, $1.50/M cache read, $18.75/M cache write, ~$10/1000 web searches).
+- Model: `claude-opus-5-5` (since 2026-09-22). Thinking is always on; `effort` is the depth/cost dial, set per routine in `LLM_EFFORT_BY_ROUTINE` (API default is `medium`). `LLM_MAX_OUTPUT_TOKENS` (8000) has to cover thinking + reply. A turn that hits it, or comes back `refusal`, fails the run without executing that turn's tool calls; `pause_turn` (server web search) is resumed. Per-model price table in `bot/llm/anthropic_client.py` (Opus 5.5: $4/M input, $20/M output, $0.20/M cache read, $5/M 5-min cache write, ~$10/1000 web searches); each turn is priced by the model that actually served it.
+- Every request opts into server-side refusal fallbacks (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`), so a classifier false positive (e.g. bio on a biotech name) gets re-served by another Opus instead of failing the routine. It also uses top-level automatic prompt caching on top of the strategy-block breakpoint, and `web_search_20260209` (dynamic filtering).
+- **As of 2026-09-22 the Anthropic credit balance is zero**: the key is valid and lists Opus 5.5, but every Messages call 400s until credits are bought. Don't flip `LLM_PROVIDER=anthropic` before then.
 - Daily cap: `LLM_DAILY_USD_BUDGET` (default $12). Runner's `_today_usd_spent()` sums all of today's LLMRun rows + the in-flight accumulator before each tool iteration; halts with `status='budget_halt'` when exceeded.
-- The user's Anthropic org has hit the **30k input-tokens/min rate limit** on Opus routines. Mitigations already in place: SDK `max_retries=8`, 6s `LLM_TURN_THROTTLE_SECONDS` between turns (in `bot/config.py`, applied in `bot/llm/runner.py` after the first turn), tool-result caps (`LLM_MAX_TOOL_RESULT_NEWS=8`, `LLM_MAX_TOOL_RESULT_SIGNALS=10`). If you're still seeing 429s, lower `max_tokens` per turn or reduce iteration ceiling — don't disable the throttle. Verified working: Apr-27 smoke run did 17 turns in ~100s, status=ok, ~74% cache-hit ratio.
+- The user's Anthropic org has hit the **30k input-tokens/min rate limit** on Opus routines. Mitigations already in place: SDK `max_retries=8`, 12s `LLM_TURN_THROTTLE_SECONDS` between turns (in `bot/config.py`, applied in `bot/llm/runner.py` after the first turn), tool-result caps (`LLM_MAX_TOOL_RESULT_NEWS=8`, `LLM_MAX_TOOL_RESULT_SIGNALS=10`), and transcript caching (cache reads don't count toward input-tokens/min). If you're still seeing 429s, lower the routine's effort or reduce the iteration ceiling. Don't cut `max_tokens` (thinking needs the room) and don't disable the throttle. Verified working: Apr-27 smoke run did 17 turns in ~100s, status=ok, ~74% cache-hit ratio.
 
 ## Dashboard QA — Playwright suite
 

@@ -29,6 +29,39 @@ from sqlalchemy.orm import Session
 from bot.db import PortfolioSnapshot, Signal, Trade
 
 
+def despike_equity(rows: list) -> list:
+    """Drop transient equity glitches from a snapshot series.
+
+    Jul-7-2026: Alpaca's account endpoint reported cash-only equity
+    (~$34.6k vs ~$54.5k real) for ~5 hours before recovering — the sync job
+    faithfully wrote the garbage. With 5%-position caps a real ±20% move in
+    one 15-min sync interval is impossible, so: a run that deviates >20%
+    from the last accepted level AND later returns to within 10% of it is a
+    data glitch and gets dropped. A move that never comes back is treated as
+    real and kept. Raw rows stay untouched in the DB. Shared by the API's
+    ``/portfolio/history`` and the chat agent's equity tools."""
+    out: list = []
+    last_good: float | None = None
+    i, n = 0, len(rows)
+    while i < n:
+        eq = rows[i].equity
+        if last_good is None or not last_good or abs(eq / last_good - 1) <= 0.20:
+            out.append(rows[i])
+            last_good = eq
+            i += 1
+            continue
+        j = i
+        while j < n and abs(rows[j].equity / last_good - 1) > 0.10:
+            j += 1
+        if j < n:
+            i = j  # glitch run — skip it entirely
+        else:
+            out.append(rows[i])  # sustained move — real, keep
+            last_good = eq
+            i += 1
+    return out
+
+
 def _aware(dt: datetime | None) -> datetime | None:
     """Coerce a possibly tz-naive datetime (SQLite strips tz) to UTC-aware."""
     if dt is None:
