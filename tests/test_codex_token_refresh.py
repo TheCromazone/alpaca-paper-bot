@@ -1,4 +1,6 @@
 """Checks for the forced Codex OAuth refresh path (openai_client)."""
+from types import SimpleNamespace
+
 import pytest
 
 from bot.llm import openai_client
@@ -26,7 +28,8 @@ def test_create_turn_retries_once_on_auth_error(monkeypatch):
                 req = httpx.Request("POST", "http://x")
                 resp = httpx.Response(401, request=req)
                 raise AuthenticationError("token_expired", response=resp, body=None)
-            return iter(())  # empty stream — no output items
+            # completed with no output items (an empty stream is an error now)
+            return iter([SimpleNamespace(type="response.completed", response=SimpleNamespace(usage=None))])
 
     class FakeClient:
         def __init__(self):

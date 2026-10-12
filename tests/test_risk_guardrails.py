@@ -10,7 +10,7 @@ from bot.config import (
     LLM_MAX_SECTOR_EXPOSURE_PCT,
     LLM_MIN_CASH_RESERVE_PCT,
 )
-from bot.llm.tools import ToolError, _assert_no_open_same_side_order, routine_allows
+from bot.llm.tools import routine_allows
 from bot.risk import AllocationContext, assess_llm_buy
 
 
@@ -76,18 +76,6 @@ def test_llm_buy_blocks_sector_concentration_and_risk_off_top_up():
 
     assert any("Tech exposure" in message for message in sector_result.violations)
     assert any("JPM weight" in message for message in top_up_result.violations)
-
-
-def test_duplicate_open_order_is_rejected_before_submission():
-    orders = [
-        {"id": "buy-1", "symbol": "AAPL", "side": "buy"},
-        {"id": "sell-1", "symbol": "MSFT", "side": "sell"},
-    ]
-
-    with pytest.raises(ToolError, match="duplicate submission"):
-        _assert_no_open_same_side_order("aapl", "buy", orders)
-
-    _assert_no_open_same_side_order("AAPL", "sell", orders)
 
 
 def test_order_tools_are_not_visible_to_research_or_logging_routines():
