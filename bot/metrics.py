@@ -153,12 +153,26 @@ def symbol_metrics(symbols: list[str], *, live_prices: dict[str, float] | None =
         series = bars.get(sym, [])
         prior = [c for d, c in series if d < today]
         todays = [c for d, c in series if d >= today]
-        price = live.get(sym) or (todays[-1] if todays else (prior[-1] if prior else None))
-        if price is None and sym in pos:
-            price = pos[sym].market_price
-        prev_close = prior[-1] if prior else None
-        path = prior + ([price] if price is not None else [])
         p = pos.get(sym)
+        # Price source, freshest first. "Day change" is always the price vs
+        # the close before the bar it comes from: with no live quote and no
+        # bar for today yet (intraday, before the 16:30 ET refresh) the
+        # last session's move — never a fake 0% from comparing yesterday's
+        # close with itself.
+        if live.get(sym) or todays:
+            price = live.get(sym) or todays[-1]
+            prev_close = prior[-1] if prior else None
+            path = prior + [price]
+        elif p is not None and p.market_price:  # the 5-min sync's mark
+            price = p.market_price
+            prev_close = prior[-1] if prior else None
+            path = prior + [price]
+        elif prior:
+            price = prior[-1]
+            prev_close = prior[-2] if len(prior) >= 2 else None
+            path = prior
+        else:
+            price, prev_close, path = None, None, []
         out[sym] = {
             "price": price,
             "day_change_pct": _pct(price, prev_close),

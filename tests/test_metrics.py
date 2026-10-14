@@ -36,6 +36,13 @@ def test_symbol_metrics_from_daily_bars_and_live_price():
     assert m["sentiment_24h"] == -0.5 and m["news_count_24h"] == 1 and m["politician_buys_7d"] == 1
 
 
+def test_day_change_without_live_price_is_last_session_not_zero():
+    now = datetime(2026, 10, 14, 15, 0, tzinfo=timezone.utc)
+    _bars("AMD", [100.0, 110.0], metrics.today_ny(now) - timedelta(days=1))
+    m = metrics.symbol_metrics(["AMD"], now=now)["AMD"]
+    assert m["price"] == 110.0 and m["day_change_pct"] == pytest.approx(10.0)
+
+
 def test_rsi_extremes():
     assert metrics._rsi([float(i) for i in range(30)]) == 100.0
     assert metrics._rsi([float(30 - i) for i in range(30)]) == pytest.approx(0.0)
