@@ -12,6 +12,7 @@ from apscheduler.triggers.cron import CronTrigger
 from loguru import logger
 from sqlalchemy import select as sa_select
 
+from bot import events
 from bot.alpaca_client import AlpacaClient, cancel_and_wait, remaining_qty
 from bot.config import (
     FIXED_INCOME_UNIVERSE,
@@ -90,6 +91,7 @@ _JOB_RUN_NAMES: dict[str, tuple[str, ...]] = {
     "senate": ("senate_daily",),
     "regime": ("regime_daily",),
     "macro": ("macro_daily",),
+    "drift_audit": ("drift_audit",),
     "profiles": ("profiles_weekly",),
     "earnings": ("earnings_daily",),
     "sync_account": ("sync_account",),
@@ -335,7 +337,7 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
                 trade = Trade(
                     ticker=sym, side="sell", qty=qty, price=mkt,
                     notional=qty * mkt, status="submitted", alpaca_order_id=order_id,
-                    dry_run=False,
+                    dry_run=False, sleeve="synthetic",
                 )
                 s.add(trade)
                 # Flush to populate trade.id BEFORE creating the Decision, then
@@ -351,6 +353,12 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
                     dry_run=False,
                     trade_id=trade.id,
                 ))
+                trade_id = trade.id
+            events.record(
+                "order", "sync", f"STOP SOLD {sym} ${qty * mkt:,.0f}", symbol=sym, severity=3,
+                detail=f"${mkt:.2f} fell {drop_pct:.1f}% from peak ${peak:.2f} (trail {trail:.0%})",
+                ref=trade_id, payload={"order_id": order_id, "qty": qty, "est_price": mkt},
+            )
         except Exception as exc:
             logger.exception("synthetic stop for {} failed: {}", sym, exc)
 
@@ -533,6 +541,14 @@ def weekly_profile_refresh() -> None:
     profiles_job.run()
 
 
+def daily_drift_audit() -> None:
+    """Webull-style portfolio review: the book vs strategy.md's prompt-only
+    rules (stale theses, holding periods, sector creep, cash), logged as
+    agent events. Lazy import — see the routines' note on import timing."""
+    from bot import intel
+    _log_job("drift_audit", intel.record_drift_events)
+
+
 def daily_earnings_refresh() -> None:
     _log_job("earnings_daily", earnings_job.run)
 
@@ -546,6 +562,24 @@ def sync_account_job() -> None:
     /positions DB-fallback stays warm.
     """
     _log_job("sync_account", lambda: _sync_account_and_positions(AlpacaClient()))
+    _agent_tick()
+
+
+def _agent_tick() -> None:
+    """Every 5 min, after the sync: expire unapproved proposals, then
+    evaluate alerts / Loops / brief triggers against the fresh book. Its own
+    try so a rule bug never marks the account sync failed. Lazy imports for
+    the same reason the routines use them."""
+    try:
+        from bot import proposals
+        proposals.expire_stale()
+    except Exception:
+        logger.exception("proposal expiry failed")
+    try:
+        from bot import rules
+        rules.evaluate_all()
+    except Exception:
+        logger.exception("rule evaluation failed")
 
 
 # --- Phase 5: LLM routines (gated on settings.llm_routines_enabled) ---
@@ -739,6 +773,10 @@ def build_scheduler() -> BlockingScheduler:
     scheduler.add_job(daily_macro_refresh, CronTrigger(
         hour=17, minute=40, timezone="America/New_York"),
         id="macro")
+    # After the close routine (16:00) has written its log.
+    scheduler.add_job(daily_drift_audit, CronTrigger(
+        day_of_week="mon-fri", hour=16, minute=20, timezone="America/New_York"),
+        id="drift_audit")
     scheduler.add_job(weekly_profile_refresh, CronTrigger(
         day_of_week="sun", hour="5", minute="0", timezone="UTC"),
         id="profiles")

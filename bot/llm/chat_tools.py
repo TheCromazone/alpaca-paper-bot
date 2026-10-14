@@ -28,6 +28,7 @@ from typing import Any, Callable
 from loguru import logger
 from sqlalchemy import String as SAString, cast, desc, func, select
 
+from bot import control
 from bot import schedule as schedule_mod
 from bot.company import get_profile
 from bot.config import (
@@ -699,7 +700,8 @@ def _d_place_trade(args: dict) -> str:
 def _r_place_trade(args: dict, ctx: ChatContext) -> dict:
     a = _trade_args(args)
     try:
-        res = manual_trade(**a)
+        with control.acting_as("desk"):
+            res = manual_trade(**a)
     except ManualTradeError as exc:
         raise ToolError(str(exc))
     ctx.changed = True
@@ -767,7 +769,8 @@ def _r_place_trades(args: dict, ctx: ChatContext) -> dict:
     results, ok = [], 0
     for a in orders:
         try:
-            res = manual_trade(**a)
+            with control.acting_as("desk"):
+                res = manual_trade(**a)
             results.append({"symbol": a["symbol"], "side": a["side"], "ok": True,
                             "qty": res.get("qty"), "est_price": res.get("est_price"),
                             "status": res.get("status"), "order_id": res.get("order_id")})
@@ -1224,7 +1227,13 @@ def _build() -> dict[str, ChatTool]:
             write=True, describe=_d_run_routine,
         ),
     ]
+    # Each feature area contributes its Desk tools from its own module
+    # (agent control, rules, intel, lab) so they never edit this file.
+    from bot.llm import chat_tools_agent, chat_tools_intel, chat_tools_lab, chat_tools_rules
+    for mod in (chat_tools_agent, chat_tools_rules, chat_tools_intel, chat_tools_lab):
+        tools.extend(mod.tools())
     reg = {t.name: t for t in tools}
+    assert len(reg) == len(tools), "duplicate Desk tool name"
     for t in tools:
         assert not t.write or t.describe is not None, f"write tool {t.name} needs describe()"
     return reg

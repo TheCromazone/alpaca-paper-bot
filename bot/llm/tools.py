@@ -57,6 +57,7 @@ from bot.db import (
     SessionLocal,
     Trade,
 )
+from bot import control, events, proposals
 from bot.llm import memory
 from bot.performance import (
     benchmark_since_inception,
@@ -276,6 +277,27 @@ def _recent_opposite_trade(ticker: str, side: str) -> Trade | None:
 def _append_trade_log(line: str) -> None:
     """Internal-only helper so trade_log.md stays append-only."""
     memory.append("trade_log", line)
+
+
+def _guard_pause(what: str) -> None:
+    """PAUSE (the dashboard kill switch) stops every autonomous broker
+    mutation — routines, Loops — but not the user's own confirmed actions
+    (Desk cards, the manual ticket, approving a proposal) and not the 5-min
+    synthetic stop, which protects positions rather than taking risk."""
+    if control.is_agent_source() and not control.reviewing() and control.is_paused():
+        raise ToolError(
+            f"the agent is PAUSED by the user; {what} refused. Do not retry — "
+            "record what you would have done with log_decision instead."
+        )
+
+
+def _record_order(side: str, symbol: str, notional: float, text: str, order: dict, trade_id: int) -> None:
+    events.record(
+        "order", control.current_source() or "desk",
+        f"{side.upper()} {symbol} ${notional:,.0f}" + (" (dry run)" if settings.dry_run else ""),
+        symbol=symbol, detail=text, severity=1, ref=trade_id,
+        payload={k: order.get(k) for k in ("order_id", "qty", "est_price", "status")},
+    )
 
 
 def _position_row(s, symbol: str, pos: dict) -> Position:
@@ -625,6 +647,7 @@ def _h_list_open_orders(args: dict) -> dict:
 
 def _h_cancel_order(args: dict) -> dict:
     oid = _require_str(args, "order_id").strip()
+    _guard_pause("cancel_order")
     if settings.dry_run:
         # Dry run never mutates the broker.
         return {"ok": True, "order_id": oid, "dry_run": True}
@@ -647,6 +670,7 @@ def _h_set_trailing_stop(args: dict) -> dict:
             f"trail_percent {trail} outside [{LLM_TRAILING_STOP_MIN}, "
             f"{LLM_TRAILING_STOP_MAX}]"
         )
+    _guard_pause("set_trailing_stop")
     c = _alpaca()
     snap = _portfolio_snapshot(c)
     pos = next((p for p in snap["positions"] if p["ticker"] == symbol), None)
@@ -864,9 +888,12 @@ def _h_place_buy(args: dict) -> dict:
     symbol = _normalize_symbol(_require_str(args, "symbol"))
     notional = _require_pos_float(args, "notional_usd")
     thesis = _require_str(args, "thesis", min_len=LLM_MIN_THESIS_CHARS)
+    _guard_pause("place_buy")
 
     c = _alpaca()
-    if not c.market_is_open():
+    market_open = c.market_is_open()
+    # A review (review_buy) still runs every other check after hours.
+    if not market_open and not control.reviewing():
         raise ToolError("market is closed; buys can only be placed during regular session")
 
     # Earnings blackout — no new money into a name reporting within the next
@@ -994,16 +1021,6 @@ def _h_place_buy(args: dict) -> dict:
             f"is within {LLM_WASH_TRADE_LOOKBACK_DAYS}-day wash window; skip"
         )
 
-    # Cancel any open opposite-side order on this symbol BEFORE placing the
-    # buy. Last week's quant strategy hit a 44% Alpaca rejection rate from
-    # exactly this collision (e.g. an open sell limit at $99.44 made a buy
-    # at $99.94 a wash-trade per Alpaca). One pre-cancel call ends it.
-    # (No-op in dry-run.) Note this also cancels an existing trailing stop
-    # on a top-up — the stop below is re-sized to cover the whole position.
-    cancelled = _cancel_open_orders_for(symbol, side="sell")["cancelled"]
-    if cancelled:
-        logger.info("place_buy {}: pre-cancelled {} open sell order(s)", symbol, len(cancelled))
-
     # Target qty = notional / mid, rounded DOWN to 2 decimals (fractional
     # shares are fine on Alpaca paper). round() could round up and overshoot
     # a buy sized exactly at the cap.
@@ -1020,6 +1037,42 @@ def _h_place_buy(args: dict) -> dict:
             row = s.get(Position, symbol)
             if row is not None and row.trail_pct:
                 trail = row.trail_pct
+
+    # --- Review / approval gate. Every check above has passed and nothing
+    # has touched the broker yet: the pre-cancel below is the first
+    # mutation, so a queued or reviewed buy must stop HERE (past it, a
+    # queued top-up would have cancelled the held position's stop). ---
+    cut = appetite["midday_cut_pct"]
+    review = {
+        "symbol": symbol, "side": "buy", "notional_usd": round(notional, 2),
+        "est_price": mid, "est_qty": qty, "is_new_name": is_new_name,
+        "max_position_pct": round(max_position_pct, 4), "max_notional": round(max_notional, 2),
+        "post_position_pct": round(assessment.post_position_pct, 4),
+        "post_gross_exposure_pct": round(assessment.post_gross_exposure_pct, 4),
+        "post_cash_reserve_pct": round(assessment.post_cash_reserve_pct, 4),
+        "post_sector_exposure_pct": round(assessment.post_sector_exposure_pct, 4),
+        "trail_pct": trail, "stop_price": round(mid * (1 - trail), 2),
+        "cut_pct": cut, "cut_price": round(mid * (1 - cut), 2),
+        # What-if (thinkorswim Analyze): P/L of this buy at each level.
+        "pnl_at_stop": round(-notional * trail, 2), "pnl_at_cut": round(-notional * cut, 2),
+        "pnl_at_plus10": round(notional * 0.10, 2), "pnl_at_plus20": round(notional * 0.20, 2),
+        "equity": round(equity, 2), "regime": regime_label, "appetite": appetite["label"],
+        "market_open": market_open, "paused": control.is_paused(),
+    }
+    if control.reviewing():
+        return {"ok": True, "status": "would_place", **review}
+    if control.wants_queue():
+        return proposals.queue("buy", symbol, args, thesis=thesis, review=review)
+
+    # Cancel any open opposite-side order on this symbol BEFORE placing the
+    # buy. Last week's quant strategy hit a 44% Alpaca rejection rate from
+    # exactly this collision (e.g. an open sell limit at $99.44 made a buy
+    # at $99.94 a wash-trade per Alpaca). One pre-cancel call ends it.
+    # (No-op in dry-run.) Note this also cancels an existing trailing stop
+    # on a top-up — the stop below is re-sized to cover the whole position.
+    cancelled = _cancel_open_orders_for(symbol, side="sell")["cancelled"]
+    if cancelled:
+        logger.info("place_buy {}: pre-cancelled {} open sell order(s)", symbol, len(cancelled))
 
     # --- Submit (or simulate) ---
     now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -1065,10 +1118,11 @@ def _h_place_buy(args: dict) -> dict:
         trade = Trade(
             ticker=symbol, side="buy", qty=qty, price=mid,
             notional=notional, status=status, alpaca_order_id=order_id,
-            dry_run=settings.dry_run,
+            dry_run=settings.dry_run, sleeve=control.sleeve(),
         )
         s.add(trade)
         s.flush()
+        trade_id = trade.id
         s.add(Decision(
             ticker=symbol,
             action="buy",
@@ -1093,7 +1147,7 @@ def _h_place_buy(args: dict) -> dict:
         f"notional=${notional:>8.2f} stop={trail:.0%}  thesis: {thesis}"
     )
     logger.info("LLM buy {}: qty={} notional=${:.2f} dry_run={}", symbol, qty, notional, settings.dry_run)
-    return {
+    out = {
         "order_id": order_id,
         "stop_order_id": stop_id,
         "symbol": symbol,
@@ -1101,15 +1155,19 @@ def _h_place_buy(args: dict) -> dict:
         "est_price": mid,
         "status": status,
     }
+    _record_order("buy", symbol, notional, thesis, out, trade_id)
+    return out
 
 
 def _h_place_sell(args: dict) -> dict:
     symbol = _normalize_symbol(_require_str(args, "symbol"))
     qty_raw = args.get("qty", "all")
     reason = _require_str(args, "reason", min_len=LLM_MIN_THESIS_CHARS)
+    _guard_pause("place_sell")
 
     c = _alpaca()
-    if not c.market_is_open():
+    market_open = c.market_is_open()
+    if not market_open and not control.reviewing():
         raise ToolError("market is closed; sells can only be placed during regular session")
 
     snap = _portfolio_snapshot(c)
@@ -1128,6 +1186,24 @@ def _h_place_sell(args: dict) -> dict:
         # NaN passes both range comparisons below (they're all False).
         if not math.isfinite(qty) or qty <= 0 or qty > live_qty + 1e-6:
             raise ToolError(f"qty {qty} outside valid range (0, {live_qty}]")
+
+    # --- Review / approval gate: before the pre-cancel, the first mutation. ---
+    pos = held[symbol]
+    est = c.latest_quotes([symbol]).get(symbol) or pos.get("market_price") or 0.0
+    proceeds = qty * est
+    cost = qty * (pos.get("avg_cost") or 0.0)
+    review = {
+        "symbol": symbol, "side": "sell", "qty": qty, "of_qty": live_qty,
+        "est_price": est, "est_proceeds": round(proceeds, 2),
+        "avg_cost": pos.get("avg_cost"), "pnl_usd": round(proceeds - cost, 2),
+        "pnl_pct": round(proceeds / cost - 1, 4) if cost else None,
+        "post_cash_pct": round((snap["cash"] + proceeds) / snap["equity"], 4) if snap["equity"] else None,
+        "market_open": market_open, "paused": control.is_paused(),
+    }
+    if control.reviewing():
+        return {"ok": True, "status": "would_place", **review}
+    if control.wants_queue():
+        return proposals.queue("sell", symbol, args, thesis=reason, review=review)
 
     # Never let a recent buy prevent a risk-reducing exit. Alpaca's wash-
     # trade rejection is caused by simultaneously open opposite-side orders,
@@ -1191,10 +1267,11 @@ def _h_place_sell(args: dict) -> dict:
         trade = Trade(
             ticker=symbol, side="sell", qty=qty, price=mid,
             notional=notional, status=status, alpaca_order_id=order_id,
-            dry_run=settings.dry_run,
+            dry_run=settings.dry_run, sleeve=control.sleeve(),
         )
         s.add(trade)
         s.flush()
+        trade_id = trade.id
         s.add(Decision(
             ticker=symbol,
             action="sell",
@@ -1210,14 +1287,57 @@ def _h_place_sell(args: dict) -> dict:
         f"notional=${notional:>8.2f} reason: {reason}"
     )
     logger.info("LLM sell {}: qty={} dry_run={}", symbol, qty, settings.dry_run)
-    return {"order_id": order_id, "symbol": symbol, "qty": qty, "status": status}
+    out = {"order_id": order_id, "symbol": symbol, "qty": qty, "status": status, "est_price": mid}
+    _record_order("sell", symbol, notional, reason, out, trade_id)
+    return out
+
+
+def _review(handler: Callable[[dict], dict], args: dict) -> dict:
+    """Robinhood's ``review_equity_order``: run the order handler's every
+    check (caps, blackout, wash window, regime, dial) and stop before the
+    broker. Refusals come back as data, not errors, so the model can read
+    all of it and the Desk can render it as a what-if card."""
+    try:
+        with control.acting_as(control.current_source(), review=True):
+            return handler(args)
+    except ToolError as exc:
+        return {"ok": False, "status": "blocked", "blocked_by": str(exc),
+                "symbol": str(args.get("symbol", "")).upper(), "paused": control.is_paused()}
+
+
+def _h_review_buy(args: dict) -> dict:
+    return _review(_h_place_buy, args)
+
+
+def _h_review_sell(args: dict) -> dict:
+    return _review(_h_place_sell, args)
+
+
+_LOG_ACTIONS = ("hold", "skip", "watch", "trim_later", "no_action")
+
+
+def _h_log_decision(args: dict) -> dict:
+    """Public's "checked, condition not met": a decision NOT to act is
+    logged like an action, so the activity feed shows why nothing happened."""
+    action = str(args.get("action") or "").strip().lower()
+    if action not in _LOG_ACTIONS:
+        raise ToolError(f"action must be one of {_LOG_ACTIONS}")
+    reason = _require_str(args, "reason", min_len=20)
+    raw = args.get("symbol")
+    symbol = _normalize_symbol(raw) if raw else None
+    eid = events.record(
+        "checked", control.current_source() or "desk",
+        f"{symbol + ': ' if symbol else ''}{action.replace('_', ' ')} — checked, no order",
+        symbol=symbol, detail=reason[:1000],
+    )
+    return {"ok": True, "event_id": eid}
 
 
 # ---------------------------------------------------------------------------
 # Tool registry
 # ---------------------------------------------------------------------------
 
-ALL_ROUTINES = ("premarket", "execute", "midday", "close", "weekly_review")
+ALL_ROUTINES = ("premarket", "execute", "midday", "close", "weekly_review", "flash")
 
 
 # ---------------------------------------------------------------------------
@@ -1608,7 +1728,76 @@ def _build_registry() -> dict[str, ToolSpec]:
             handler=_h_place_sell,
             routines=frozenset({"midday"}),
         ),
+        "review_buy": ToolSpec(
+            definition={
+                "name": "review_buy",
+                "description": (
+                    "Dry-run a place_buy with the SAME arguments: runs every cap "
+                    "(size, dial, regime, positions, sector, cash, earnings blackout, "
+                    "wash window, fresh names) and places nothing. Returns either "
+                    "{ok:true, post-trade numbers, stop/cut levels, P/L what-if} or "
+                    "{ok:false, blocked_by}. Call it before place_buy."
+                ),
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "symbol": {"type": "string"},
+                        "notional_usd": {"type": "number", "minimum": 1},
+                        "thesis": {"type": "string", "minLength": LLM_MIN_THESIS_CHARS},
+                    },
+                    "required": ["symbol", "notional_usd", "thesis"],
+                },
+            },
+            handler=_h_review_buy,
+            routines=frozenset({"execute"}),
+        ),
+        "review_sell": ToolSpec(
+            definition={
+                "name": "review_sell",
+                "description": (
+                    "Dry-run a place_sell with the SAME arguments; places nothing. "
+                    "Returns qty, estimated proceeds, realized P/L vs cost and the "
+                    "resulting cash %, or {ok:false, blocked_by}."
+                ),
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "symbol": {"type": "string"},
+                        "qty": {"oneOf": [{"type": "number"}, {"type": "string", "enum": ["all"]}]},
+                        "reason": {"type": "string", "minLength": LLM_MIN_THESIS_CHARS},
+                    },
+                    "required": ["symbol", "reason"],
+                },
+            },
+            handler=_h_review_sell,
+            routines=frozenset({"midday"}),
+        ),
+        "log_decision": ToolSpec(
+            definition={
+                "name": "log_decision",
+                "description": (
+                    "Record a decision NOT to trade (a held position you checked and "
+                    "kept, an idea you skipped, a name to watch) so the user's activity "
+                    "feed shows why nothing happened. One call per name; reason ≥20 chars."
+                ),
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "symbol": {"type": "string"},
+                        "action": {"type": "string", "enum": list(_LOG_ACTIONS)},
+                        "reason": {"type": "string", "minLength": 20},
+                    },
+                    "required": ["action", "reason"],
+                },
+            },
+            handler=_h_log_decision,
+            routines=frozenset({"premarket", "execute", "midday", "close"}),
+        ),
     }
+    # Market-triggered flash briefs research like premarket and never trade.
+    for spec in r.values():
+        if "premarket" in spec.routines:
+            spec.routines = spec.routines | {"flash"}
     # Lightweight sanity check — catch routine-name typos early.
     for name, spec in r.items():
         bad = spec.routines - set(ALL_ROUTINES)

@@ -1424,5 +1424,18 @@ def wire(limit: int = Query(80, ge=10, le=300)) -> list[dict]:
             "ticker": (n.tickers or [None])[0], "text": n.title, "detail": n.source, "url": n.url,
             "vader_score": _r(n.vader_score, 3), "tickers": n.tickers or [],
         })
+    # The agent ledger's own happenings (orders and routine runs are already
+    # above from their tables): proposals, approvals, "checked, no order",
+    # alert/Loop fires, PAUSE, mode changes.
+    from bot import events as agent_events
+    for a in agent_events.recent(limit=limit, kinds=[
+        "proposal", "approved", "declined", "expired", "checked", "alert", "loop",
+        "pause", "resume", "mode", "drift", "brief", "error",
+    ]):
+        ev.append({
+            "at": a["at"], "type": "agent", "kind": a["kind"], "source": a["source"],
+            "tone": "alert" if a["severity"] >= 2 else "warn" if a["severity"] == 1 else "info",
+            "ticker": a["symbol"], "text": a["title"], "detail": a["detail"], "event_id": a["id"],
+        })
     ev.sort(key=lambda e: e["at"] or "", reverse=True)
     return ev[:limit]

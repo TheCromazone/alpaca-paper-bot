@@ -25,6 +25,7 @@ from bot.config import (
     LLM_RATE_LIMIT_RETRIES,
     settings,
 )
+from bot import control, events
 from bot.db import LLMRun, SessionLocal
 from bot.llm import prompts, tools
 from bot.llm.anthropic_client import AnthropicClient
@@ -78,12 +79,32 @@ def _args_summary(args: dict) -> dict:
     return out
 
 
+_TRANSCRIPT_STR_CAP = 1500
+_TRANSCRIPT_RESULT_CAP = 3000
+
+
+def _clip(v: Any, cap: int = _TRANSCRIPT_STR_CAP) -> Any:
+    if isinstance(v, str):
+        return v if len(v) <= cap else v[: cap - 1] + "…"
+    if isinstance(v, dict):
+        return {k: _clip(x, cap) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_clip(x, cap) for x in v[:50]]
+    return v
+
+
 def run_routine(routine: str) -> int:
     """Drive one routine end-to-end. Returns the ``LLMRun.id``.
 
     Safe to call from tests with ``DRY_RUN=true`` — none of the buys / sells
-    reach Alpaca in that mode.
+    reach Alpaca in that mode. Handlers see ``control.current_source() ==
+    routine`` for the whole run (PAUSE, approval mode, sleeve tagging).
     """
+    with control.acting_as(routine):
+        return _run_routine(routine)
+
+
+def _run_routine(routine: str) -> int:
     provider = (settings.llm_provider or "anthropic").lower()
 
     # Provider-specific preflight + model selection
@@ -133,6 +154,14 @@ def run_routine(routine: str) -> int:
     usage = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "web_search": 0}
     usd_cost = 0.0
     tool_trace: list[dict] = []
+    # Full step log for replay (LLMRun.transcript).
+    transcript: list[dict] = []
+
+    def _step(turn_i: int, kind: str, **kw: Any) -> None:
+        transcript.append({"i": len(transcript), "turn": turn_i, "kind": kind,
+                           "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **kw})
+
+    events.record("run_start", routine, f"{routine} routine started", ref=run_id)
     final_text = ""
     status = "ok"
     error_msg: str | None = None
@@ -235,6 +264,9 @@ def run_routine(routine: str) -> int:
             # Append the assistant turn verbatim so the next call sees the
             # full conversation (tool_use ids, thinking blocks, etc.).
             messages.append({"role": "assistant", "content": turn.content})
+            turn_text = _extract_text(turn.content)
+            if turn_text:
+                _step(step, "text", text=_clip(turn_text, 4000))
 
             if turn.stop_reason == "pause_turn":
                 # The server-side web_search loop paused mid-turn. Re-send the
@@ -273,6 +305,7 @@ def run_routine(routine: str) -> int:
                     targs = {}
                 t0 = time.monotonic()
                 ok = True
+                step_out: dict[str, Any] = {}
                 try:
                     if not tools.routine_allows(tname, routine):
                         # Shouldn't happen — we filtered definitions — but
@@ -283,6 +316,7 @@ def run_routine(routine: str) -> int:
                         )
                     result = tools.handler_for(tname)(targs)
                     result_str = _jsonify(result)
+                    step_out["result"] = _clip(result_str, _TRANSCRIPT_RESULT_CAP)
                     if tname == "web_search":
                         # Client-side searches land in the same ledger column
                         # Anthropic's server tool reports via turn.web_search_calls.
@@ -294,6 +328,7 @@ def run_routine(routine: str) -> int:
                     })
                 except tools.ToolError as exc:
                     ok = False
+                    step_out["error"] = _clip(str(exc), 1000)
                     tool_results.append({
                         "type": "tool_result",
                         "tool_use_id": tu.get("id"),
@@ -302,6 +337,7 @@ def run_routine(routine: str) -> int:
                     })
                 except Exception as exc:
                     ok = False
+                    step_out["error"] = _clip(f"Internal error: {exc!r}", 1000)
                     logger.exception("tool {} crashed: {}", tname, exc)
                     tool_results.append({
                         "type": "tool_result",
@@ -310,12 +346,14 @@ def run_routine(routine: str) -> int:
                         "is_error": True,
                     })
                 finally:
+                    ms = round((time.monotonic() - t0) * 1000, 1)
                     tool_trace.append({
                         "name": tname,
                         "args": _args_summary(targs),
                         "ok": ok,
-                        "ms": round((time.monotonic() - t0) * 1000, 1),
+                        "ms": ms,
                     })
+                    _step(step, "tool", name=tname, args=_clip(targs), ok=ok, ms=ms, **step_out)
 
             messages.append({"role": "user", "content": tool_results})
 
@@ -357,8 +395,17 @@ def run_routine(routine: str) -> int:
         row.usd_cost = usd_cost
         row.tool_calls = len(tool_trace)
         row.tool_trace = tool_trace
+        row.transcript = transcript
         row.summary = (final_text or "")[:_SUMMARY_CAP_CHARS]
         row.error = error_msg
+
+    events.record(
+        "run_end", routine,
+        f"{routine} {status} · {len(tool_trace)} tools",
+        detail=(error_msg or final_text or "")[:1000] or None,
+        severity=2 if status != "ok" else 0, ref=run_id,
+        payload={"status": status, "tools": len(tool_trace)},
+    )
 
     logger.info(
         "routine {} done: status={} tools={} tokens_in={} tokens_out={} "

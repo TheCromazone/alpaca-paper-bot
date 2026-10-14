@@ -1319,5 +1319,13 @@ async def chat_confirm(req: ChatConfirmRequest, request: Request) -> StreamingRe
 # Terminal read models (Bloomberg-style launchpad) — see api/terminal.py.
 # ---------------------------------------------------------------------------
 from api.terminal import router as _terminal_router  # noqa: E402
+from api.agentic import router as _agent_router  # noqa: E402
+from api.rules_api import router as _rules_router  # noqa: E402
+from api.intel_api import router as _intel_router  # noqa: E402
+from api.lab_api import router as _lab_router  # noqa: E402
 
 app.include_router(_terminal_router)
+app.include_router(_agent_router)
+app.include_router(_rules_router)
+app.include_router(_intel_router)
+app.include_router(_lab_router)

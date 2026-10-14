@@ -7,6 +7,7 @@ That alone cuts our daily LLM bill by 3-5×.
 """
 from __future__ import annotations
 
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Any
 
@@ -120,6 +121,13 @@ Do the following in order:
    (handler-enforced) and follow the playbook §1 5-field structure:
    catalyst, why-mispriced, variant view, datable catalyst, key risk. Lift
    it from your Pre-market research_log entry — don't paraphrase, copy.
+   Call review_buy with the same arguments first: it runs every cap and
+   places nothing, so a blocked idea costs no failed order. place_buy may
+   return status 'queued' — the user has this routine on APPROVE and will
+   approve it on the dashboard; that is success, don't retry. If a tool says
+   the agent is PAUSED, place nothing more.
+   For every Pre-market idea you decide NOT to buy, call
+   log_decision(symbol, 'skip', reason) so the user sees why.
 4. After all buys, call write_memory('portfolio', <markdown snapshot>) with
    the fresh book. Format:
 
@@ -140,9 +148,13 @@ Do the following:
 1. Call get_portfolio.
 2. For each position down MIDDAY_CUT_PCT or more from avg_cost, call
    place_sell(symbol, 'all', reason). Use a reason string that names the
-   stop-loss rule.
+   stop-loss rule. A 'queued' result means the user approves sells on the
+   dashboard — that is success. If a tool says the agent is PAUSED, stop.
 3. For each position up 15% or more from avg_cost, call set_trailing_stop
    with a tighter trail (7%) to lock in gains.
+   For a position within 3 points of the cut that you keep, call
+   log_decision(symbol, 'hold', reason) — the user's feed shows it was
+   checked, not missed.
 4. Append a Midday subsection to research_log.md summarising the actions.
 5. Regenerate portfolio.md with the post-midday state.
 """
@@ -186,13 +198,36 @@ Do the following:
    macro calendar is hand-maintained).
 """
 
+FLASH_PROMPT = """Routine: flash brief. A market trigger just fired: TRIGGER_TEXT
+
+This is research only — no orders exist in your toolbox. In at most ~6 tool
+calls:
+1. get_portfolio and get_market_regime: what does the trigger mean for the
+   book right now?
+2. get_recent_news for the 2-3 most exposed holdings (and web_search once if
+   the trigger is macro).
+3. Append to research_log.md with append_memory:
+
+    ### Flash brief HH:MM ET — <trigger in a few words>
+    - What happened: <one line, with the number>
+    - Exposure: <which holdings, $ and % of equity>
+    - Read: <is it noise or a regime change — one line>
+    - For midday / tomorrow's execute: <one concrete instruction or "none">
+
+Then stop.
+"""
+
 ROUTINE_PROMPTS: dict[str, str] = {
     "premarket":      PREMARKET_PROMPT,
     "execute":        EXECUTE_PROMPT,
     "midday":         MIDDAY_PROMPT,
     "close":          CLOSE_PROMPT,
     "weekly_review":  WEEKLY_REVIEW_PROMPT,
+    "flash":          FLASH_PROMPT,
 }
+
+# The trigger a flash brief answers (set by bot/routines/flash.py).
+FLASH_TRIGGER: ContextVar[str] = ContextVar("flash_trigger", default="manual request from the user")
 
 
 def build_system_messages(
@@ -259,4 +294,6 @@ def user_prompt_for(routine: str) -> str:
         # str.replace, not .format — the other prompts contain literal braces.
         cut = appetite_profile()["midday_cut_pct"]
         prompt = prompt.replace("MIDDAY_CUT_PCT", f"{cut:.0%}")
+    if routine == "flash":
+        prompt = prompt.replace("TRIGGER_TEXT", FLASH_TRIGGER.get())
     return prompt
