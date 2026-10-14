@@ -3,7 +3,7 @@
 export const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE || "http://127.0.0.1:8765";
 
-async function get<T>(path: string): Promise<T> {
+export async function get<T>(path: string): Promise<T> {
   // `cache: "no-store"` plus an explicit no-cache header defeats both the
   // browser's HTTP cache and any intermediate cache. The TanStack queryKey
   // (which is `path` minus any cache-bust) still dedupes in-flight requests.
@@ -15,7 +15,7 @@ async function get<T>(path: string): Promise<T> {
   return (await r.json()) as T;
 }
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+export async function post<T>(path: string, body: unknown): Promise<T> {
   const r = await fetch(`${API_BASE}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
