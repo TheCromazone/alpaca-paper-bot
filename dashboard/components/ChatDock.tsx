@@ -6,15 +6,19 @@ import { useRouter } from "next/navigation";
 import { chatStatus, streamChat, type ChatEvent, type ChatStatus, type ChartSpec } from "@/lib/chat";
 import { ChatChart } from "./ChatChart";
 import {
+  asReview,
   familyOf,
+  ReviewCard,
   ThinkingBlock,
   ToolCard,
   TurnFooter,
   TurnStatus,
   type Phase,
+  type ReviewItem,
   type ThinkingItem,
   type ToolItem,
 } from "./DeskActivity";
+import { useFocusHold } from "./agent/shared";
 
 /**
  * The Desk — agentic chat drawer over the local Ollama model.
@@ -42,6 +46,7 @@ type Item =
   | ThinkingItem
   | ToolItem
   | ConfirmItem
+  | ReviewItem
   | { k: "chart"; spec: ChartSpec }
   | { k: "sys"; text: string }
   | { k: "footer"; steps: number; secs: number };
@@ -177,6 +182,8 @@ function Row({ it, live, busy, onDecide }: { it: Item; live: boolean; busy: bool
       return <ToolCard it={it} />;
     case "chart":
       return <ChatChart spec={it.spec} />;
+    case "review":
+      return <ReviewCard it={it} />;
     case "footer":
       return <TurnFooter steps={it.steps} secs={it.secs} />;
     case "confirm":
@@ -270,6 +277,24 @@ export function ChatDock() {
   useEffect(() => {
     if (open) setTimeout(() => taRef.current?.focus(), 220);
   }, [open]);
+  // Other surfaces (ALRT's "Loops → ask the Desk") open the dock pre-filled:
+  // window.dispatchEvent(new CustomEvent("cromaz:desk-prefill", { detail: { text } })).
+  useEffect(() => {
+    const onPrefill = (e: Event) => {
+      const d = (e as CustomEvent<{ text?: string } | string>).detail;
+      const text = typeof d === "string" ? d : (d?.text ?? "");
+      setOpen(true);
+      setInput(text);
+      setTimeout(() => {
+        const ta = taRef.current;
+        if (!ta) return;
+        ta.focus();
+        ta.setSelectionRange(text.length, text.length);
+      }, 240);
+    };
+    window.addEventListener("cromaz:desk-prefill", onPrefill);
+    return () => window.removeEventListener("cromaz:desk-prefill", onPrefill);
+  }, []);
 
   const push = useCallback((it: Item) => setItems((xs) => [...xs, it]), []);
 
@@ -330,6 +355,9 @@ export function ChatDock() {
               ];
             });
             if (ev.status === "done" && ev.write && ev.result !== undefined) push({ k: "sys", text: short(ev.result) });
+            // What-if tile for review_trade (rendered when the API sends the result on the done event).
+            const review = ev.status === "done" && ev.name === "review_trade" ? asReview(ev.result) : null;
+            if (review) push({ k: "review", result: review });
           }
           break;
         case "confirm":
@@ -428,6 +456,10 @@ export function ChatDock() {
     setSid(null);
     push({ k: "sys", text: `Model → ${m}. New conversation.` });
   };
+
+  // Focus mode (motion layer dims the chrome) while the Desk streams or a
+  // confirm card waits on the user.
+  useFocusHold(open && (busy || items.some((it) => it.k === "confirm" && it.state === "open")));
 
   const dot = busy ? "run" : status ? (status.ok ? "ok" : "bad") : "";
   const live = busy ? livePhase(items[items.length - 1], turnStart) : null;

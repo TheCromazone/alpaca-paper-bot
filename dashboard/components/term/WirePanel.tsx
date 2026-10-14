@@ -2,8 +2,9 @@
 
 /**
  * WIRE — the system's live event tape (/terminal/wire): orders, LLM
- * routines, job failures, insider filings and strongly-scored headlines in
- * one chronological stream. Click a row to expand its thesis / routine
+ * routines, agent-ledger events (AGT: proposals, approvals, "checked, no
+ * order", alert/Loop fires, PAUSE), job failures, insider filings and
+ * strongly-scored headlines in one chronological stream. Click a row to expand its thesis / routine
  * summary. New arrivals flash in on refetch.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -12,15 +13,17 @@ import { term, type WireEvent } from "@/lib/api";
 import { Empty, Panel, Seg, Skeleton } from "./ui";
 import { BANDS, DayRule, ScrollArea, Tkr, dayOf, etHM, fmtK, isDateOnly, useHeld } from "./feedKit";
 import { DataAge } from "./DataAge";
+import { KindTag, srcLabel } from "@/components/agent/shared";
 import s from "./feeds.module.css";
 
-type Kind = "ORD" | "LLM" | "JOB" | "PTR" | "13F" | "NEWS";
+type Kind = "ORD" | "LLM" | "AGT" | "JOB" | "PTR" | "13F" | "NEWS";
 type Filter = "ALL" | Kind;
 
 const TAGS: Record<Kind, { fg: string; bg: string; bd: string; title: string }> = {
   // Blue is reserved for "held"; orders use neutral ink, the bot layer cyan.
   ORD: { fg: "var(--ink)", bg: "var(--bg-3)", bd: "var(--ink-4)", title: "Order" },
   LLM: { fg: "var(--cyan)", bg: "var(--cyan-bg)", bd: "var(--line-2)", title: "LLM routine" },
+  AGT: { fg: "var(--cyan)", bg: "transparent", bd: "rgba(86, 212, 255, 0.35)", title: "Agent ledger (proposals, approvals, checks, alerts, Loops, PAUSE)" },
   JOB: { fg: "var(--warn)", bg: "var(--warn-bg)", bd: "var(--line-2)", title: "Scheduled job (failed / skipped)" },
   PTR: { fg: "var(--ink-2)", bg: "var(--bg-2)", bd: "var(--line-2)", title: "Congressional PTR (date-only filing)" },
   "13F": { fg: "var(--ink-2)", bg: "var(--bg-2)", bd: "var(--line-2)", title: "13F position change (date-only filing)" },
@@ -33,6 +36,8 @@ function kindOf(t: WireEvent["type"]): Kind {
       return "ORD";
     case "routine":
       return "LLM";
+    case "agent":
+      return "AGT";
     case "job":
       return "JOB";
     case "politician":
@@ -46,7 +51,7 @@ function kindOf(t: WireEvent["type"]): Kind {
 
 // time · type · side · ticker · event · sentiment · expand
 const COLS = "38px 38px 12px 52px minmax(0,1fr) 34px 12px";
-const evKey = (e: WireEvent) => `${e.type}|${e.at}|${e.ticker ?? ""}|${e.text}`;
+const evKey = (e: WireEvent) => (e.event_id != null ? `agent|${e.event_id}` : `${e.type}|${e.at}|${e.ticker ?? ""}|${e.text}`);
 
 /** One-line preview of a markdown-ish summary: headings dropped, bullets joined. */
 function plain(md: string): string {
@@ -240,6 +245,22 @@ function renderText(e: WireEvent, k: Kind): ReactNode {
       </>
     );
   }
+  if (k === "AGT") {
+    // Same kind badges as ACTV; "checked, no order" reads as a non-action.
+    const checked = e.kind === "checked";
+    const c = checked ? "var(--ink-3)" : e.tone === "alert" ? "var(--alert)" : e.tone === "warn" ? "var(--warn)" : "var(--cyan)";
+    return (
+      <>
+        <KindTag kind={e.kind ?? "agent"} color={c} />
+        <span style={{ color: checked ? "var(--ink-2)" : "var(--ink)", marginLeft: 6, fontStyle: checked ? "italic" : undefined }}>{e.text}</span>
+        {e.source && (
+          <span className="dim" style={{ marginLeft: 6, fontFamily: "var(--font-plex-mono), monospace", fontSize: 10 }}>
+            {srcLabel(e.source)}
+          </span>
+        )}
+      </>
+    );
+  }
   return <span style={{ color: "var(--ink)" }}>{e.text}</span>;
 }
 
@@ -292,7 +313,7 @@ export function WirePanel({ className = "", style, limit = 200 }: { className?: 
   }, [all]);
   const rows = useMemo(() => (filter === "ALL" ? all : all.filter((e) => kindOf(e.type) === filter)), [all, filter]);
   const latest = all.find((e) => e.at)?.at ?? null;
-  const opts: Filter[] = ["ALL", "ORD", "LLM", "JOB", "PTR", "13F", "NEWS"];
+  const opts: Filter[] = ["ALL", "ORD", "LLM", "AGT", "JOB", "PTR", "13F", "NEWS"];
 
   // On the ALL tape, collapse a filer's same-day burst of PTR/13F lines into
   // one row (expand to see each filing).
@@ -489,7 +510,9 @@ export function WirePanel({ className = "", style, limit = 200 }: { className?: 
                     <span
                       className={s.mono}
                       style={{ color: dirColor, fontSize: 8.5, textAlign: "center" }}
-                      title={tone === "alert" ? "Failed" : tone === "warn" ? "Skipped" : dirGlyph ? "Trade side" : undefined}
+                      title={
+                        tone === "alert" ? (k === "AGT" ? "Action needed" : "Failed") : tone === "warn" ? (k === "AGT" ? "Watch" : "Skipped") : dirGlyph ? "Trade side" : undefined
+                      }
                     >
                       {dirGlyph}
                     </span>

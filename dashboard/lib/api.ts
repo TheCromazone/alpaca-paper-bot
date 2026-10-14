@@ -735,8 +735,13 @@ export type TickerNews = {
 
 export type WireEvent = {
   at: string | null;
-  type: "order" | "routine" | "job" | "politician" | "investor" | "news" | string;
-  tone: "up" | "down" | "warn" | "info";
+  type: "order" | "routine" | "job" | "politician" | "investor" | "news" | "agent" | string;
+  /** "alert" only on type "agent" rows (ledger severity ≥ 2). */
+  tone: "up" | "down" | "warn" | "info" | "alert";
+  /** Agent rows: the ledger kind (proposal, checked, loop…), who acted, and the event id. */
+  kind?: string;
+  source?: string;
+  event_id?: number;
   ticker: string | null;
   text: string;
   detail: string | null;
@@ -764,4 +769,166 @@ export const term = {
       `/terminal/regime/history?days=${days}`,
     ),
   securityNews: (ticker: string) => get<TickerNews>(`/terminal/security/${encodeURIComponent(ticker)}/news`),
+};
+
+// ------ Agent control plane (api/agentic.py /agent/*, api/rules_api.py /rules/*) ------
+// Query keys: ["agent-state"], ["agent-events", …], ["proposals", …],
+// ["rules", …], ["rules-log"], ["rules-metrics"] — AgentLayer invalidates
+// these prefixes when the event pump sees something new.
+
+export type ApprovalMode = "auto" | "approve";
+export type QueueRoutine = "execute" | "midday";
+export type AgentControl = { paused: boolean; modes: Record<QueueRoutine, ApprovalMode> };
+export type AgentState = AgentControl & { pending: number; last_event_id: number };
+
+/** One row of the agent ledger. Kinds: proposal approved declined expired
+ *  order checked alert loop pause resume mode run_start run_end drift brief error.
+ *  Severity 0 info · 1 watch · 2 act · 3 breach. */
+export type AgentEvent = {
+  id: number;
+  at: string;
+  kind: string;
+  /** Routine name, `loop:<id>`, `proposal:<id>`, desk, user, mcp, sync, system. */
+  source: string;
+  severity: number;
+  symbol: string | null;
+  title: string;
+  detail: string | null;
+  payload: Record<string, unknown>;
+  ref: string | null;
+};
+
+/** What-if of a buy through every cap (fractions: 0.05 = 5%). */
+export type BuyReview = {
+  symbol: string;
+  side: "buy";
+  notional_usd: number;
+  est_price: number;
+  est_qty: number;
+  is_new_name: boolean;
+  max_position_pct: number;
+  max_notional: number;
+  post_position_pct: number;
+  post_gross_exposure_pct: number;
+  post_cash_reserve_pct: number;
+  post_sector_exposure_pct: number;
+  trail_pct: number;
+  stop_price: number;
+  cut_pct: number;
+  cut_price: number;
+  pnl_at_stop: number;
+  pnl_at_cut: number;
+  pnl_at_plus10: number;
+  pnl_at_plus20: number;
+  equity: number;
+  regime: string | null;
+  appetite: string;
+  market_open: boolean;
+  paused: boolean;
+};
+
+export type SellReview = {
+  symbol: string;
+  side: "sell";
+  qty: number;
+  of_qty: number;
+  est_price: number;
+  est_proceeds: number;
+  avg_cost: number | null;
+  pnl_usd: number;
+  pnl_pct: number | null;
+  post_cash_pct: number | null;
+  market_open: boolean;
+  paused: boolean;
+};
+
+export type TradeReview = BuyReview | SellReview;
+export type ReviewResult =
+  | (TradeReview & { ok: true; status: "would_place" })
+  | { ok: false; status: "blocked"; blocked_by: string; symbol: string; paused: boolean };
+export type ReviewRequest = { side: "buy" | "sell"; symbol: string; notional_usd?: number; qty?: number };
+
+export type Proposal = {
+  id: number;
+  created_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  source: string;
+  side: "buy" | "sell";
+  symbol: string;
+  args: { notional_usd?: number; qty?: number | "all"; thesis?: string; reason?: string; [k: string]: unknown };
+  thesis: string | null;
+  /** Empty object when the queue had no review (shouldn't happen for routine orders). */
+  review: Partial<BuyReview> | Partial<SellReview>;
+  /** pending | approving | executed | declined | expired | failed */
+  status: string;
+  result: Record<string, unknown> | null;
+  /** Decline reason, or the cap refusal when an approval failed. */
+  error: string | null;
+};
+
+export type RuleClause = { metric: string; symbol?: string; op: string; value: number | string };
+export type RuleCondition = { all?: RuleClause[]; any?: RuleClause[] };
+export type RuleKind = "alert" | "loop" | "brief";
+
+export type Rule = {
+  id: number;
+  created_at: string;
+  updated_at: string;
+  kind: RuleKind;
+  name: string;
+  source_text: string | null;
+  condition: RuleCondition;
+  action: Record<string, unknown> | null;
+  mode: ApprovalMode;
+  /** active | paused | done | deleted */
+  status: string;
+  severity: number;
+  cooldown_min: number;
+  once: boolean;
+  last_checked_at: string | null;
+  last_fired_at: string | null;
+  fire_count: number;
+  last_state: unknown;
+  /** The fixed rule in plain English — what the user signed off on. */
+  describe: string;
+};
+
+export type RuleCreate = {
+  kind: RuleKind;
+  name: string;
+  condition: RuleCondition;
+  action?: Record<string, unknown>;
+  mode?: ApprovalMode;
+  severity?: number;
+  cooldown_min?: number;
+  once?: boolean;
+  source_text?: string;
+};
+
+export type RuleTest = { met: boolean; state: unknown; describe: string };
+export type RuleMetric = { id: string; label: string; scope: "symbol" | "portfolio"; unit: string; example: number | string };
+
+export const agent = {
+  agentState: () => get<AgentState>("/agent/state"),
+  agentEvents: (since = 0, limit = 100, kinds?: string[], symbol?: string) =>
+    get<{ events: AgentEvent[] }>(
+      `/agent/events?since=${since}&limit=${limit}` +
+        (kinds?.length ? `&kinds=${kinds.join(",")}` : "") +
+        (symbol ? `&symbol=${encodeURIComponent(symbol)}` : ""),
+    ),
+  setPause: (paused: boolean, reason = "") => post<AgentControl>("/agent/pause", { paused, reason }),
+  setMode: (routine: QueueRoutine, mode: ApprovalMode) => post<AgentControl>("/agent/mode", { routine, mode }),
+  proposals: (status?: string, limit = 50) =>
+    get<{ proposals: Proposal[] } & AgentControl>(`/agent/proposals?limit=${limit}${status ? `&status=${status}` : ""}`),
+  /** Rejects with the API's 400 `detail` when the caps refuse at approval. */
+  approve: (id: number) => post<{ proposal: Proposal; result: Record<string, unknown> }>(`/agent/proposals/${id}/approve`, {}),
+  decline: (id: number, reason = "") => post<Proposal>(`/agent/proposals/${id}/decline`, { reason }),
+  review: (req: ReviewRequest) => post<ReviewResult>("/agent/review", req),
+  rules: (status?: string) => get<{ rules: Rule[] }>(`/rules${status ? `?status=${status}` : ""}`),
+  createRule: (body: RuleCreate) => post<Rule>("/rules", body),
+  setRuleStatus: (id: number, status: "active" | "paused" | "deleted") => post<Rule>(`/rules/${id}/status`, { status }),
+  testRule: (id: number) => post<RuleTest>(`/rules/${id}/test`, {}),
+  ruleLog: (limit = 100) => get<{ events: AgentEvent[] }>(`/rules/log?limit=${limit}`),
+  ruleMetrics: () => get<{ metrics: RuleMetric[]; ops: string[] }>("/rules/metrics"),
 };

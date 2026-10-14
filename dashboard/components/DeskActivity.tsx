@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { ThinkingOrb, type OrbState } from "thinking-orbs";
 import { useNow } from "@/lib/useNow";
+import type { ReviewResult } from "@/lib/api";
+import { ReviewTile } from "./agent/Queue";
 
 /**
  * The Desk's "train of thought" — everything between a question and its
@@ -35,6 +37,16 @@ const FAMILY: Record<string, Family> = {
   show_chart: "chart", open_page: "nav",
   place_trade: "write", place_trades: "write", set_risk_appetite: "write", set_trailing_stop: "write", cancel_order: "write",
   append_research_note: "write", edit_strategy: "write", run_routine: "write",
+  // agent control plane (chat_tools_agent) — names are the contract in docs/superpowers/specs/2026-10-14-agentic-cinematic-design.md
+  get_agent_activity: "read", list_proposals: "read", review_trade: "market",
+  approve_proposal: "write", decline_proposal: "write", set_agent_pause: "write", set_approval_mode: "write",
+  // alerts / Loops / brief triggers (chat_tools_rules)
+  list_rules: "read", test_rule: "market",
+  create_alert: "write", create_loop: "write", create_brief_trigger: "write", set_rule_status: "write",
+  // intelligence (chat_tools_intel)
+  get_digest: "read", get_attribution: "read", get_drift_report: "read", get_timeline: "read", screen_stocks: "search",
+  // research lab (chat_tools_lab)
+  replay_run: "read", run_backtest: "chart", get_sleeves: "read",
 };
 
 export function familyOf(name: string, write?: boolean): Family {
@@ -203,6 +215,30 @@ export function ToolCard({ it }: { it: ToolItem }) {
       </span>
     </div>
   );
+}
+
+// ---- review_trade → what-if tile ------------------------------------------
+
+export type ReviewItem = { k: "review"; result: ReviewResult };
+
+/** A review_trade tool result (object or JSON string) → ReviewResult, else null. */
+export function asReview(raw: unknown): ReviewResult | null {
+  let v = raw;
+  if (typeof v === "string") {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return null;
+    }
+  }
+  if (!v || typeof v !== "object") return null;
+  const st = (v as { status?: unknown }).status;
+  return st === "would_place" || st === "blocked" ? (v as ReviewResult) : null;
+}
+
+/** TrendSpider-style strategy tile in the transcript: within caps vs blocked. */
+export function ReviewCard({ it }: { it: ReviewItem }) {
+  return <ReviewTile result={it.result} />;
 }
 
 export function TurnFooter({ steps, secs }: { steps: number; secs: number }) {
