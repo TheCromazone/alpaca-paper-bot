@@ -17,7 +17,7 @@ import { ManualTradePanel } from "@/components/ManualTradePanel";
 import { AppetiteDial } from "@/components/AppetiteDial";
 import { QueuePanel } from "@/components/agent/Queue";
 import { ActivityPanel } from "@/components/agent/Activity";
-import { RulesPanel } from "@/components/agent/Rules";
+import { DigestPanel } from "@/components/intel/DigestPanel";
 
 /**
  * LP — the Launchpad. One screen that reads as a full terminal at 1440×900:
@@ -50,6 +50,15 @@ export default function Launchpad() {
         <Brief className="span-3" style={{ height: ROW3 }} />
       </div>
 
+      {/* First thing below the fold — the agent desk: the Cortex-style
+          digest, approvals waiting, and what the agent did (and didn't).
+          Full screens: INTL (Alt+9), AGNT (Alt+8). */}
+      <div className="lp">
+        <DigestPanel compact className="span-3" style={{ height: 340 }} />
+        <QueuePanel compact className="span-5" style={{ height: 340 }} />
+        <ActivityPanel compact className="span-4" style={{ height: 340 }} />
+      </div>
+
       <div className="lp">
         <NewsPanel className="span-5" style={{ height: 360 }} />
         <FlowPanel className="span-4" style={{ height: 360 }} />
@@ -74,15 +83,6 @@ export default function Launchpad() {
         <BlotterPanel className="span-7" style={{ height: 380 }} />
       </div>
 
-      {/* The agent row: approvals waiting, what the agent did, standing rules. Full screen: AGNT (Alt+8). */}
-      <div className="lp">
-        <QueuePanel compact className="span-5" style={{ height: 340 }} />
-        <ActivityPanel compact className="span-4" style={{ height: 340 }} />
-        <RulesPanel compact className="span-3" style={{ height: 340 }} />
-      </div>
-
-      {/* SLOT — intel DigestPanel (components/intel/**), added by the lead:
-          <div className="lp"><DigestPanel className="span-12" /></div> */}
     </div>
   );
 }

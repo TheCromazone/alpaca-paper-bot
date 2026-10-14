@@ -43,8 +43,15 @@ def _utc(now: datetime | None) -> datetime:
     return (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
 
 
+def _r2(x: float | None) -> float | None:
+    """Two-decimal round without a negative zero (JSON keeps the sign)."""
+    r = term._r(x, 2)
+    return None if r is None else r + 0.0
+
+
 def _pp(points: float) -> str:
-    return term._pct(points / 100)
+    # Round first so a flat −0.003 pt day reads "0.00%", not "−0.00%".
+    return term._pct((round(points, 2) + 0.0) / 100)
 
 
 def _earnings(s, tickers, start: date, end: date) -> list[tuple[str, date, str | None]]:
@@ -161,9 +168,9 @@ def digest(now: datetime | None = None) -> dict:
         "session": day.isoformat(),
         "equity": term._r(equity, 2),
         "day_pnl": term._r(day_pnl, 2),
-        "day_pnl_pct": term._r(day_pnl_pct, 2),
-        "spy_day_pct": term._r(spy_day, 2),
-        "vs_spy_pts": term._r(vs_spy, 2),
+        "day_pnl_pct": _r2(day_pnl_pct),
+        "spy_day_pct": _r2(spy_day),
+        "vs_spy_pts": _r2(vs_spy),
         "top_driver": {"symbol": drv[0], "pnl_usd": round(drv[1], 2), "pct": round(drv[2], 2)} if drv else None,
         "top_mover": {"symbol": mov[0], "day_pct": round(mov[2], 2)} if mov else None,
         "upcoming": [{"symbol": t, "date": d.isoformat(), "time_of_day": tod, "days": (d - today).days}
@@ -272,6 +279,16 @@ def attribution(days: int = 30, now: datetime | None = None) -> dict:
         by_sector.append({"sector": "Cash", "weight": round(wc * 100, 2), "return_pct": 0.0, "bench_symbol": "SPY",
                           "bench_return_pct": term._r(spy_win, 2), "allocation": round(alloc, 3),
                           "selection": 0.0, "total": round(alloc, 3)})
+    # The rows above only see today's holdings. Everything else the book did
+    # in the window — names sold, trims, adds, timing — is the residual, shown
+    # as its own row so the table always sums to the active return.
+    book_ret = bench["bot_return_pct"] if bench.get("available") else None
+    spy_ret = spy_win if spy_win is not None else bench.get("spy_return_pct")
+    if by_sector and book_ret is not None and spy_ret is not None:
+        resid = (book_ret - spy_ret) - sum(r["total"] for r in by_sector)
+        by_sector.append({"sector": "Trading (closed / resized)", "weight": None, "return_pct": None,
+                          "bench_symbol": None, "bench_return_pct": None, "allocation": 0.0,
+                          "selection": 0.0, "total": round(resid, 3)})
 
     src: dict[str, list] = defaultdict(lambda: [0, 0, 0.0])  # lots, wins, pnl
     for l in win:

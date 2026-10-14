@@ -18,7 +18,7 @@ from bot.config import (
     FIXED_INCOME_UNIVERSE,
     EQUITY_UNIVERSE,
     FULL_UNIVERSE,
-    LLM_ROUTINE_RETRY_DELAY_SECONDS,
+    LLM_ROUTINE_RETRY_DELAYS_SECONDS,
     LLM_ROUTINE_TRANSIENT_RETRIES,
     LLM_TRAILING_STOP_PCT,
     MONITOR_EXTRA,
@@ -616,13 +616,13 @@ def _run_llm_with_retry(run_fn) -> None:
         if row is None or row.status != "failed" or not _is_transient_llm_error(row.error):
             return
         if attempt >= LLM_ROUTINE_TRANSIENT_RETRIES:
-            logger.error("routine {} failed after retry: {}", row.routine, row.error)
+            logger.error("routine {} failed after {} retries: {}", row.routine, attempt, row.error)
             return
         logger.warning(
             "routine {} hit transient error ({}); retrying in {}s",
-            row.routine, (row.error or "")[:120], LLM_ROUTINE_RETRY_DELAY_SECONDS,
+            row.routine, (row.error or "")[:120], LLM_ROUTINE_RETRY_DELAYS_SECONDS[attempt],
         )
-        time.sleep(LLM_ROUTINE_RETRY_DELAY_SECONDS)
+        time.sleep(LLM_ROUTINE_RETRY_DELAYS_SECONDS[attempt])
 
 
 def _llm_premarket() -> None:

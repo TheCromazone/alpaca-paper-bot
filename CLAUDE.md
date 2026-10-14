@@ -26,7 +26,7 @@ routine is skipped (JobRun status `skipped`) on NYSE holidays.
 | `close` (Mon-Fri 16:00) | log only | append day P/L to `research_log.md` |
 | `weekly_review` (Fri 17:00) | post-mortem | propose strategy.md edits in plain text — user applies manually |
 
-A routine whose `LLMRun` ends `failed` on a transient provider error (Codex "overloaded", expired token, connection) is re-run once 10 min later by `bot/main.py:_run_llm_with_retry`; our own faults (iteration ceiling, budget halt) are not retried. A run with no tool call and no text is recorded `failed`, not `ok`.
+A routine whose `LLMRun` ends `failed` on a transient provider error (Codex "overloaded", expired token, connection) is re-run with backoff (+10, +15, +25 min — `LLM_ROUTINE_RETRY_DELAYS_SECONDS`) by `bot/main.py:_run_llm_with_retry`; our own faults (iteration ceiling, budget halt) are not retried. A run with no tool call and no text is recorded `failed`, not `ok`.
 
 `bot/llm/tools.py` is **the trust boundary** — caps are enforced in handler code, **not** in prompts. The model proposes; tools verify and execute. If you're tempted to relax a cap by tweaking a prompt, fix it in `tools.py` instead. Two layers of caps:
 

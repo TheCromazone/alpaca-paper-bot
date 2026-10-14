@@ -69,7 +69,10 @@ function DigestBody({ d, compact }: { d: Digest; compact: boolean }) {
       <p className={s.headline}>{d.headline || "—"}</p>
 
       <div className={`${s.figs} ${compact ? s.figsCompact : ""}`}>
-        <Fig label="Day P/L" sub={d.equity == null ? "no snapshot" : `equity ${fmtUSD(d.equity)}`}>
+        {/* Named by its session: pre-market the KPI strip's "P&L today" is
+            already the live move since this session's close — two different
+            days, so never two things both called "day P/L". */}
+        <Fig label={d.session ? `P/L ${fmtDay(d.session)}` : "Session P/L"} sub={d.equity == null ? "no snapshot" : `close equity ${fmtUSD(d.equity)}`}>
           <span className={tone(d.day_pnl)}>{fmtSignedUSD(d.day_pnl, 0)}</span> <Chg value={pp(d.day_pnl_pct)} className={s.figAside} />
         </Fig>
         <Fig label="vs SPY" sub={<>SPY <Chg value={pp(d.spy_day_pct)} /></>} lead>

@@ -27,7 +27,7 @@ export type Digest = {
 
 export type SectorAttr = {
   sector: string;
-  weight: number;
+  weight: number | null; // null on the server's "Trading (closed / resized)" residual row
   return_pct: number | null;
   bench_symbol: string | null;
   bench_return_pct: number | null;

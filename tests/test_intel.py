@@ -136,6 +136,10 @@ def test_attribution_brinson_lite_sources_and_sleeves():
     assert cash["weight"] == 50.0 and cash["allocation"] == pytest.approx(-1.0)
     assert a["totals"]["pnl"] == 2000.0 and a["totals"]["spy_return_pct"] == 2.0
     assert a["totals"]["return_pct"] == pytest.approx(2.04, abs=0.01)
+    # The rows always reconcile to the active return (residual = trading).
+    active = a["totals"]["return_pct"] - a["totals"]["spy_return_pct"]
+    assert sum(r["total"] for r in a["by_sector"]) == pytest.approx(active, abs=0.01)
+    assert a["by_sector"][-1]["weight"] is None
     assert a["by_source"] == [{"source": "politician", "trades": 1, "realized_pnl": 200.0, "win_rate": 100.0}]
     sl = {r["sleeve"]: r for r in a["by_sleeve"]}
     assert sl["loop"] == {"sleeve": "loop", "trades": 1, "realized_pnl": 200.0, "unrealized_pnl": 0.0}

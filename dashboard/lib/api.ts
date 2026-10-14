@@ -247,7 +247,8 @@ export type LLMRoutine =
   | "execute"
   | "midday"
   | "close"
-  | "weekly_review";
+  | "weekly_review"
+  | "flash";
 
 export type LLMRunRow = {
   id: number;

@@ -398,8 +398,12 @@ LLM_WEB_SEARCH_TIMEOUT_SECONDS = 12  # HTTP timeout per search
 # retries span seconds; an overload lasts minutes. One re-run 10 min later
 # has rescued nothing so far only because it didn't exist: Aug-11/12/13/27
 # each lost a whole routine to a failure of this class.
-LLM_ROUTINE_TRANSIENT_RETRIES = 1
-LLM_ROUTINE_RETRY_DELAY_SECONDS = 600
+# Oct-12/13: one 10-min retry wasn't enough — Codex stayed "overloaded" past
+# it and both days lost execute (and Oct-12 premarket + midday). Back off
+# instead: a 09:30 execute retries at ~09:40, ~09:55, ~10:20, all inside the
+# session (place_buy refuses after the close anyway).
+LLM_ROUTINE_RETRY_DELAYS_SECONDS = (600, 900, 1500)
+LLM_ROUTINE_TRANSIENT_RETRIES = len(LLM_ROUTINE_RETRY_DELAYS_SECONDS)
 
 # read_memory tail cap (chars). research_log.md is append-only and had grown
 # to 360 KB by 2026-07-06 — one read_memory('research_log') injected ~90k

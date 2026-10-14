@@ -198,7 +198,7 @@ export function TimelinePanel({ className = "", style }: { className?: string; s
 
   return (
     <Panel
-      code="EVTS"
+      code="CAL"
       title="Event timeline"
       sub={data ? `−${PAST}d … +${AHEAD}d · ${data.items.length} events · ET` : undefined}
       className={className}

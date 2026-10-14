@@ -30,7 +30,7 @@ export const FUNCTIONS = [
     href: "/agent",
     alias: ["AGNT", "AGENT", "ALRT", "ALERTS", "LOOP", "LOOPS", "QUEUE", "APPR", "APPROVE", "ACTV", "PAUSE", "CTRL"],
   },
-  { key: "9", code: "INTL", label: "Intel", href: "/intel", alias: ["INTL", "INTEL", "DGST", "DIGEST", "ATTR", "DRFT", "DRIFT", "EVTS", "EQS", "SCREEN"] },
+  { key: "9", code: "INTL", label: "Intel", href: "/intel", alias: ["INTL", "INTEL", "DGST", "DIGEST", "ATTR", "DRFT", "DRIFT", "CAL", "EVTS", "EQS", "SCREEN"] },
   { key: "0", code: "LAB", label: "Lab", href: "/lab", alias: ["LAB", "RPLY", "REPLAY", "BTST", "BACKTEST", "SLV", "SLEEVES"] },
 ] as const;
 

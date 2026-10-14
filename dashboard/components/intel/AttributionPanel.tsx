@@ -65,6 +65,8 @@ function AttrBody({ a }: { a: Attribution }) {
   const t = a.totals;
   const active = t.return_pct != null && t.spy_return_pct != null ? t.return_pct - t.spy_return_pct : null;
   const sum = (k: "allocation" | "selection" | "total") => a.by_sector.reduce((x, r) => x + (r[k] ?? 0), 0);
+  // The server's residual row (weight null) reconciles the table to Active.
+  const trading = a.by_sector.find((r) => r.weight == null)?.total ?? null;
   const sectors = useMemo(() => [...a.by_sector].sort((x, y) => Math.abs(y.total) - Math.abs(x.total)), [a.by_sector]);
   // one scale for all three bar columns so allocation and selection compare honestly
   const max = Math.max(0.01, ...a.by_sector.flatMap((r) => [Math.abs(r.allocation), Math.abs(r.selection), Math.abs(r.total)]));
@@ -90,7 +92,10 @@ function AttrBody({ a }: { a: Attribution }) {
         <Cell label="Selection" title="Σ selection effect across sectors">
           <span className={tone(sum("selection"))}>{fmtPP(sum("selection"))}</span>
         </Cell>
-        <Cell label="Σ sectors" title="Σ total effect — should match Active within rounding / cash drag" last>
+        <Cell label="Trading" title="Names sold, trims, adds and timing inside the window — what today's holdings can't explain">
+          <span className={tone(trading)}>{fmtPP(trading)}</span>
+        </Cell>
+        <Cell label="Σ rows" title="Allocation + selection + trading — equals Active" last>
           <span className={tone(sum("total"))}>{fmtPP(sum("total"))}</span>
         </Cell>
       </div>
@@ -112,7 +117,7 @@ function AttrBody({ a }: { a: Attribution }) {
             {sectors.map((r) => (
               <tr key={r.sector}>
                 <td className="txt">{r.sector}</td>
-                <td>{fmtNum(r.weight, 1)}%</td>
+                <td>{r.weight == null ? "—" : `${fmtNum(r.weight, 1)}%`}</td>
                 <td>
                   <Chg value={pp(r.return_pct)} />
                 </td>

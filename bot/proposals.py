@@ -124,7 +124,7 @@ def approve(pid: int, *, by: str = "user") -> dict:
             result = handler(dict(p.args or {}))
     except tools.ToolError as exc:
         _finish(pid, "failed", error=str(exc))
-        events.record("error", by, f"Approved {p.side.upper()} {p.symbol} refused by caps",
+        events.record("error", by, f"Approved {p.side.upper()} {p.symbol} not placed",
                       symbol=p.symbol, detail=str(exc), severity=2, ref=pid)
         raise ProposalError(str(exc)) from exc
     except Exception as exc:
