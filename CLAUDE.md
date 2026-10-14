@@ -103,6 +103,56 @@ Design spec: `docs/superpowers/specs/2026-09-14-dashboard-chat-agent-design.md`.
   Manual smoke: ask "where is the dial set?" — expect one `get_bot_status`
   call and an answer in ~25s once the model is warm.
 
+## Agent control plane, Loops, intelligence, lab (2026-10-14)
+
+Robinhood-Agents / IBKR-AI-Instructions patterns on top of the routines.
+Spec + contract: `docs/superpowers/specs/2026-10-14-agentic-cinematic-design.md`;
+research behind it: `docs/research/2026-10-13-platform-teardown.md`.
+
+- **Who is acting** — `bot/control.py` contextvars, set with
+  `control.acting_as(source, queue=, bypass=, review=)`: the runner wraps
+  every routine (`source=routine`), Loops use `loop:<id>`, approvals
+  `proposal:<id>`, the Desk's trades `desk`, MCP `mcp`. Handlers ask
+  `control`; they never take the caller as an argument.
+- **PAUSE** (`bot_settings.agent_paused`, TopBar kill switch, `POST /agent/pause`)
+  makes `_guard_pause` refuse every *autonomous* broker mutation (place/sell,
+  set_trailing_stop, cancel_order from routines and Loops). It never blocks the
+  user's own actions (Desk cards, the ticket, approving a proposal) or the
+  5-min synthetic stop — exits that protect positions keep running.
+- **Approval queue** — `approval_mode:execute|midday` = `auto` (default) or
+  `approve`. In approve mode `place_buy`/`place_sell` stop at the review/queue
+  gate — placed **before** `_cancel_open_orders_for`, the first broker
+  mutation; never move it below (a queued top-up would cancel the held stop and
+  never trade) — and park a `Proposal`. Approval (`bot/proposals.py`) re-runs
+  the whole handler with `bypass` on a fresh snapshot; proposals reserve no
+  capacity and expire at the 16:00 ET close.
+- **review_buy / review_sell** run the same handler with `review=True`: every
+  check, no broker call, refusals returned as data (Desk `review_trade`,
+  `POST /agent/review`, the ticket's BOT CAPS line, proposal what-if cards).
+- **Activity ledger** — `agent_events` via `bot/events.py`; `record()` never
+  raises. Orders, proposals, approvals, `checked` (the model's `log_decision`
+  "checked, no order"), alert/Loop/brief fires, PAUSE, mode changes,
+  run_start/run_end, drift findings. `/agent/events?since=` feeds the
+  dashboard's toasts, browser notifications, sound cues and motion glows;
+  `/terminal/wire` merges it. Log new agent-visible happenings here, don't
+  invent a side list.
+- **Loops / alerts / brief triggers** — `bot/rules.py`, condition DSL over
+  `bot/metrics.py` (shared with the screener; percent metrics in points).
+  Evaluated every 5 min by `bot/main.py:_agent_tick` after the account sync;
+  Loop orders go through the same handlers as `loop:<id>` (AUTO) or queue
+  (APPROVE, default). Brief rules fire the `flash` routine
+  (`bot/routines/flash.py`, premarket's research toolbox, never trades).
+- **Sleeves** — `Trade.sleeve` (`llm|loop|desk|user|synthetic|mcp|quant`,
+  NULL = llm) from `control.sleeve()`; per-sleeve P/L in `/lab/sleeves`.
+- **Replay** — `LLMRun.transcript` (every text/tool step, clipped) written by
+  the runner; `/lab/runs/{id}/replay`.
+- **Intel** (`bot/intel.py`, `/intel/*`): digest, attribution, drift audit
+  (daily 16:20 ET job → `drift` events), events timeline, screener.
+- **MCP** — `python -m bot.mcp_server` (stdio) exposes the Desk's read tools
+  plus `propose_trade`, which only ever queues (source `mcp`). See `docs/mcp.md`.
+- Desk tools come from `bot/llm/chat_tools_{agent,rules,intel,lab}.py` via
+  `chat_tools._build()`; add new ones there and to `DeskActivity.tsx:FAMILY`.
+
 ## Signal sources fed to the LLM
 
 Each runs as a scheduled job that writes rows the LLM reads via tools. All times UTC unless noted.
@@ -179,7 +229,8 @@ Single DB shared by bot and API. Tables (in `bot/db.py`):
 - `job_runs` — every scheduled job run (research_tick, llm_*, regime_refresh, earnings_refresh, senate_refresh, etc.) for observability.
 - `price_history` — daily bars (close + nullable open/high/low/volume; IEX volume = relative only) for the universe plus `MONITOR_EXTRA` monitor-only ETFs (sectors, global, FX, commodities, crypto — not in FULL_UNIVERSE or TICKER_NAMES).
 - `macro_series` — FRED yields/spreads/dollar/oil/VIX plus same-day Yahoo closes for the monitor's underlyings (series_id `YF:<symbol>`; `bot/signals/macro.py`, daily 17:40 ET). `company_profiles` is also refreshed weekly for the whole universe (`bot/signals/profiles.py`, Sun 05:00 UTC).
-- `llm_runs` — per-routine token + cost + tool_trace ledger; backs `/llm/runs` and `/llm/cost`.
+- `llm_runs` — per-routine token + cost + tool_trace ledger; backs `/llm/runs` and `/llm/cost`. `transcript` (JSON) holds the replayable step log.
+- `agent_events` (activity ledger), `proposals` (approval queue), `rules` (alerts / Loops / brief triggers); `trades.sleeve` tags the virtual sub-account.
 - `market_regime` — daily snapshot (VIX, SPY trend, T10Y2Y, breadth, label).
 - `earnings_calendar`, `earnings_history` — upcoming reports + last-4-quarter EPS surprise.
 - `company_profiles` — yfinance-sourced company metadata (name, description, sector, mcap), lazily cached with a 30-day TTL by the API's `/company/{ticker}`; feeds the holdings dossier. `/market/recap` (indexes, movers, analyst headlines, close-routine narrative) backs the dashboard's Closing Bell.

@@ -892,8 +892,10 @@ def _h_place_buy(args: dict) -> dict:
 
     c = _alpaca()
     market_open = c.market_is_open()
-    # A review (review_buy) still runs every other check after hours.
-    if not market_open and not control.reviewing():
+    # A review (review_buy) still runs every other check after hours, and a
+    # proposal may be queued — approval re-runs this check, so it can only
+    # execute in the session.
+    if not market_open and not (control.reviewing() or control.wants_queue()):
         raise ToolError("market is closed; buys can only be placed during regular session")
 
     # Earnings blackout — no new money into a name reporting within the next
@@ -1167,7 +1169,7 @@ def _h_place_sell(args: dict) -> dict:
 
     c = _alpaca()
     market_open = c.market_is_open()
-    if not market_open and not control.reviewing():
+    if not market_open and not (control.reviewing() or control.wants_queue()):
         raise ToolError("market is closed; sells can only be placed during regular session")
 
     snap = _portfolio_snapshot(c)

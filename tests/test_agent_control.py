@@ -147,6 +147,19 @@ def test_review_buy_reports_all_numbers_and_never_mutates(fake, regime):
     assert not _events("order")
 
 
+def test_queue_allowed_after_hours_but_approval_is_not(fake, regime):
+    fake.quotes["NVDA"] = 100.0
+    fake.is_open = False
+    with control.acting_as("mcp", queue=True):
+        pid = buy("NVDA")["proposal_id"]
+    with control.acting_as("execute"):  # AUTO routine after hours still refused
+        with pytest.raises(ToolError, match="market is closed"):
+            buy("NVDA")
+    with pytest.raises(proposals.ProposalError, match="market is closed"):
+        proposals.approve(pid)
+    assert fake.mutations() == []
+
+
 def test_review_sell(fake):
     fake.add_position("AAPL", 10, 100.0, price=110.0)
     out = tools._h_review_sell({"symbol": "AAPL", "qty": "all", "reason": THESIS})
