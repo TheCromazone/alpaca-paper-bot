@@ -174,6 +174,10 @@ def compact(messages: list[dict], budget: int = CHAT_TRANSCRIPT_MAX_CHARS, keep_
     return stubbed
 
 
+# Read tools whose result the drawer renders as a tile (TrendSpider-style).
+_TILE_TOOLS = frozenset({"review_trade"})
+
+
 def _run_read(tool: chat_tools.ChatTool, call: dict, ctx: chat_tools.ChatContext, emit: Emit, results: list[dict]) -> None:
     label = tool.label(call["args"])
     emit({"t": "tool", "name": call["name"], "status": "start", "label": label})
@@ -181,8 +185,11 @@ def _run_read(tool: chat_tools.ChatTool, call: dict, ctx: chat_tools.ChatContext
     try:
         out = cap_output(tool.run(call["args"], ctx))
         results.append(_result(call, out))
-        emit({"t": "tool", "name": call["name"], "status": "done", "label": label,
-              "ms": round((time.monotonic() - t0) * 1000)})
+        done = {"t": "tool", "name": call["name"], "status": "done", "label": label,
+                "ms": round((time.monotonic() - t0) * 1000)}
+        if call["name"] in _TILE_TOOLS:  # the drawer renders these as a tile
+            done["result"] = out
+        emit(done)
     except ToolError as exc:
         results.append(_result(call, f"Tool refused: {exc}", True))
         emit({"t": "tool", "name": call["name"], "status": "error", "label": label, "message": str(exc)})
