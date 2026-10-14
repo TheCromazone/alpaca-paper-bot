@@ -141,7 +141,18 @@ Motion carries meaning or it doesn't ship. Rules added to `dashboard/design/TERM
 | C intel | intel agent | `bot/intel.py`, `api/intel_api.py`, `bot/llm/chat_tools_intel.py`, `tests/test_intel.py` |
 | D lab | lab agent | `bot/lab.py`, `bot/mcp_server.py`, `api/lab_api.py`, `bot/llm/chat_tools_lab.py`, `tests/test_lab.py`, `docs/mcp.md` |
 | E motion | motion agent | `app/globals.css`, `components/motion/**`, `components/term/ui.tsx`, `KpiStrip*`, `EquityGP*`, `TimeSeriesChart.tsx`, `design/TERMINAL.md` |
-| F features UI | UI agent | `components/term/Shell.tsx`, `lib/api.ts`, `components/agent/**`, `components/intel/**`, `components/lab/**`, `app/agent|intel|lab/**`, `app/page.tsx`, `WirePanel.tsx`, `DeskActivity.tsx`, `ManualTradePanel*`, `e2e/agentic.spec.ts` |
+| F1 agent UI | agent-UI agent | `components/term/Shell.tsx`, `lib/api.ts`, `components/agent/**`, `app/agent/**`, `app/page.tsx`, `WirePanel.tsx`, `DeskActivity.tsx`, `ChatDock.tsx`, `ManualTradePanel*`, `e2e/agentic.spec.ts` |
+| F2 intel+lab UI | intel-lab-UI agent | `lib/intelLab.ts`, `components/intel/**`, `components/lab/**`, `app/intel/**`, `app/lab/**` |
+
+Shared, lead-owned: `bot/metrics.py` (`symbol_metrics`, `portfolio_metrics`, `catalog`, `closes`, `today_ny`)
+— rules and the screener both import it; propose changes, don't fork it.
+
+Window events (dashboard): `cromaz:agent-event` (AgentLayer → anyone, detail = Event),
+`cromaz:bell` (MotionLayer → sound engine, detail `{kind:"open"|"close"}`). Focus mode:
+`document.documentElement.dataset.focus = "1"` while the Desk streams or a confirm/approval card is
+open (set by ChatDock / approval UI, styled by the motion layer). Motion setting key
+`cromaz_motion`, sound key `cromaz_sound` (`on|off`, default off), notifications key `cromaz_notify`.
+`MotionToggle` (from `components/motion/MotionToggle.tsx`) is placed in the TopBar by F1.
 
 Backend agents may read anything, call foundation APIs, and must keep `pytest` green. Frontend agents
 verify with `npx tsc --noEmit` and `npm run lint`; the lead does browser verification.
