@@ -34,6 +34,7 @@ from sqlalchemy import String as SAString, and_, cast, desc, func, or_, select
 
 from bot.alpaca_client import AlpacaClient, cancel_and_wait, remaining_qty
 from bot.config import (
+    CORE_DEPLOYED_ON,
     LLM_MAX_POSITION_PCT,
     LLM_MAX_POSITIONS,
     LLM_MAX_TOOL_RESULT_NEWS,
@@ -828,7 +829,10 @@ def _h_get_performance(args: dict) -> dict:
         bench = benchmark_since_inception(s)
         rp = realized_performance(s, recent_limit=5)
         attribution = signal_attribution(s)
-        risk = {"since_inception": risk_adjusted(s), "last_90d": risk_adjusted(s, days=90)}
+        risk = {"since_inception": risk_adjusted(s), "last_90d": risk_adjusted(s, days=90),
+                # The core sleeve + quant layer went live this day: judge it on its own window.
+                f"since_{CORE_DEPLOYED_ON}_deploy": risk_adjusted(
+                    s, since=datetime.fromisoformat(CORE_DEPLOYED_ON).replace(tzinfo=timezone.utc))}
 
     def _slim(lot: dict | None) -> dict | None:
         if not lot:

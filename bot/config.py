@@ -359,6 +359,7 @@ CORE_SYMBOL = "SPY"
 CORE_TARGET_INVESTED_PCT = 0.88  # core + picks; under the 90% gross cap, above the 8% cash floor
 CORE_RISK_OFF_MULT = 0.5         # risk_off regime halves the core's target
 CORE_DEADBAND_PCT = 0.01         # skip core trades smaller than 1% of equity
+CORE_DEPLOYED_ON = "2026-10-19"  # first session of core + quant; perf stats measure from here too
 
 # ---------- Risk-appetite dial (dashboard-steered) ----------
 # The dashboard exposes a 5-stop meter (-2 defensive … +2 aggressive) stored

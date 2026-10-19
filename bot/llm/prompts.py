@@ -202,6 +202,10 @@ Do the following:
    politician disclosures and 13F increases did vs SPY 5/20 sessions later)
    and get_quant_scores (which factors are alive, dead or reversed on our
    data). A proposed strategy edit must cite one of these numbers.
+   get_signal_study's shadow_flow_basket is a pre-registered mechanical
+   strategy (politician-buy basket, no capital): report its running result
+   each week, and propose giving it real capital only once both t_vs_spy
+   and t_vs_equal_weight are ≥ 2.
 3. read_memory('research_log') and read_memory('trade_log') — look at the
    last five trading days' entries.
 4. Score the week per playbook §4: reconcile get_performance_stats' numbers

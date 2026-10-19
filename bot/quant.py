@@ -405,4 +405,45 @@ def signal_study(top_sources: int = 8) -> dict:
     }
     inv = [r for r in sigs if r.kind == "investor" and r.direction == "buy"]
     out["investor_13f_buy"] = event_study([(r.ticker, r.as_of) for r in inv])
+    out["shadow_flow_basket"] = flow_basket_backtest()
     return out
+
+
+def flow_basket_backtest(hold: int = 5, min_net: int = 1) -> dict:
+    """Shadow strategy, no capital: every ``hold`` sessions buy, equal-weight,
+    each single stock with ≥ ``min_net`` net House disclosure buys over the
+    last POL_WINDOW sessions (the pol_flow panel); enter at the next session's close. Parameters
+    are pre-registered (fixed 2026-10-19, before any out-of-sample data), so
+    the result is evidence, not a fit. Compared with SPY and with the
+    equal-weight universe — the basket must beat both to count as an edge.
+    At 2026-10-19 (24 periods): basket +12.9% vs SPY +8.1% vs EW +9.7%,
+    t 0.94 vs SPY, 0.52 vs EW — suggestive, not yet significant."""
+    m = model()
+    close = m["close"]
+    if close.empty or CORE_SYMBOL not in close.columns:
+        return {"periods": 0}
+    names = [t for t in SCORED if t in close.columns]
+    flow = m["z"].get("pol_flow")
+    if flow is None:
+        return {"periods": 0}
+    net = flow * POL_SCALE  # back to raw net counts (NaN = no activity)
+    idx = close.index
+    first = net.notna().any(axis=1).values.argmax()
+    rows = []
+    for pos in range(first, len(idx) - hold - 1, hold):
+        f = net.iloc[pos].dropna()
+        picks = list(f[f >= min_net].index)
+        if not picks:
+            continue
+        a, b = pos + 1, pos + 1 + hold
+        gross = lambda cols: float((close[cols].iloc[b] / close[cols].iloc[a] - 1).mean())  # noqa: E731
+        rows.append((gross(picks), gross([CORE_SYMBOL]), gross(names)))
+    if not rows:
+        return {"periods": 0}
+    basket, spy, ew = (pd.Series(c) for c in zip(*rows))
+    ex = basket - spy
+    cum = lambda s: round(float((1 + s).prod() - 1), 4)  # noqa: E731
+    return {"periods": len(rows), "params": {"window": POL_WINDOW, "hold": hold, "min_net": min_net},
+            "basket_return": cum(basket), "spy_return": cum(spy), "equal_weight_universe_return": cum(ew),
+            "mean_excess_vs_spy": round(float(ex.mean()), 4), "t_vs_spy": _round(_t(ex)),
+            "t_vs_equal_weight": _round(_t(basket - ew)), "hit_rate": round(float((ex > 0).mean()), 3)}

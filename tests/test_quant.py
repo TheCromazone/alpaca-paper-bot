@@ -77,6 +77,7 @@ def test_empty_db_model_is_harmless():
     assert quant.score_for("AAPL") is None
     assert quant.risk_stats("AAPL", ["MSFT"]) == {"vol60": None, "avg_corr": None}
     assert quant.ranking()["top"] == []
+    assert quant.flow_basket_backtest() == {"periods": 0}
 
 
 def test_risk_stats_against_itself_and_a_levered_copy():

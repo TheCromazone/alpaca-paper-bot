@@ -153,13 +153,16 @@ def risk_stats(equity: list[float], spy: list[float]) -> dict[str, Any]:
     }
 
 
-def daily_equity_vs_spy(session: Session, *, days: int | None = None) -> list[tuple]:
+def daily_equity_vs_spy(session: Session, *, days: int | None = None,
+                        since: datetime | None = None) -> list[tuple]:
     """[(ny_date, equity, spy_close)] — the last despiked snapshot of each New
     York weekday that carries a SPY mark."""
     from zoneinfo import ZoneInfo
     q = select(PortfolioSnapshot).order_by(asc(PortfolioSnapshot.at))
     if days:
         q = q.where(PortfolioSnapshot.at >= datetime.now(timezone.utc) - timedelta(days=days))
+    if since:
+        q = q.where(PortfolioSnapshot.at >= since)
     by_day: dict = {}
     ny = ZoneInfo("America/New_York")
     for r in despike_equity(session.scalars(q).all()):
@@ -169,9 +172,10 @@ def daily_equity_vs_spy(session: Session, *, days: int | None = None) -> list[tu
     return [(d, e, m) for d, (e, m) in sorted(by_day.items())]
 
 
-def risk_adjusted(session: Session, *, days: int | None = None) -> dict[str, Any]:
+def risk_adjusted(session: Session, *, days: int | None = None,
+                  since: datetime | None = None) -> dict[str, Any]:
     """``risk_stats`` over the account's daily equity vs SPY."""
-    rows = daily_equity_vs_spy(session, days=days)
+    rows = daily_equity_vs_spy(session, days=days, since=since)
     out = risk_stats([e for _, e, _ in rows], [m for _, _, m in rows])
     if out.get("available"):
         out["since"] = rows[0][0].isoformat()
