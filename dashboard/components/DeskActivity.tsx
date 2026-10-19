@@ -30,8 +30,8 @@ export type Phase = Family | "thinking" | "composing";
 const FAMILY: Record<string, Family> = {
   get_bot_status: "read", get_portfolio: "read", get_recent_trades: "read", get_llm_runs: "read",
   get_job_runs: "read", list_open_orders: "read", read_memory: "read", get_equity_history: "read",
-  get_price_history: "read", get_performance_stats: "read",
-  get_quotes: "market", get_market_regime: "market", get_market_snapshot: "market", get_upcoming_earnings: "market",
+  get_price_history: "read", get_performance_stats: "read", get_signal_study: "read",
+  get_quotes: "market", get_market_regime: "market", get_quant_scores: "market", get_market_snapshot: "market", get_upcoming_earnings: "market",
   web_search: "search", fetch_page: "search", get_recent_news: "search", get_signals: "search",
   get_politician_trades: "search", lookup_company: "search",
   show_chart: "chart", open_page: "nav",

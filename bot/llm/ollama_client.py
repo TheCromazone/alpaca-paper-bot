@@ -205,3 +205,89 @@ def tool_result_messages(results: list[dict]) -> list[dict]:
             "content": output,
         })
     return out
+
+
+# ---- Routine fallback: AnthropicClient-shaped adapter -----------------------
+
+def anthropic_to_ollama(messages: list[dict]) -> list[dict]:
+    """The runner's Anthropic-shape history (text / tool_use / tool_result
+    blocks) → Ollama chat messages. Unknown block types (thinking, server
+    tool results) are dropped."""
+    out: list[dict] = []
+    names: dict[str, str] = {}
+    for m in messages:
+        content = m.get("content")
+        if isinstance(content, str):
+            out.append({"role": m["role"], "content": content})
+            continue
+        blocks = content or []
+        if m["role"] == "assistant":
+            calls = [b for b in blocks if b.get("type") == "tool_use"]
+            for b in calls:
+                names[b.get("id")] = b.get("name")
+            msg: dict[str, Any] = {"role": "assistant", "content": "".join(
+                b.get("text", "") for b in blocks if b.get("type") == "text")}
+            if calls:
+                msg["tool_calls"] = [{"id": b.get("id"), "type": "function", "function": {
+                    "name": b.get("name"), "arguments": b.get("input") or {}}} for b in calls]
+            out.append(msg)
+            continue
+        text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+        if text:
+            out.append({"role": "user", "content": text})
+        for b in blocks:
+            if b.get("type") != "tool_result":
+                continue
+            body = b.get("content")
+            body = body if isinstance(body, str) else json.dumps(body, default=str)
+            out.append({"role": "tool", "tool_call_id": b.get("tool_use_id"),
+                        "tool_name": names.get(b.get("tool_use_id"), ""),
+                        "content": ("Error: " if b.get("is_error") and not body.startswith("Error") else "") + body})
+    return out
+
+
+class RoutineClient:
+    """Drop-in for AnthropicClient / CodexClient so the routine runner can
+    fall back to the local model when Codex is out of quota or overloaded
+    (2026-10-16: every routine failed on ``usage_limit_reached``). $0, and
+    the same tool handlers enforce every cap whatever model is driving."""
+
+    def __init__(self, model: str | None = None) -> None:
+        self.model = model or settings.chat_model
+
+    def create_turn(self, *, system: list[dict], messages: list[dict], tools: list[dict],
+                    max_tokens: int = 4096, enable_web_search: bool = False,  # noqa: ARG002
+                    web_search_max_uses: int = 5) -> Any:  # noqa: ARG002
+        from bot.config import CHAT_TRANSCRIPT_MAX_CHARS
+        from bot.llm.anthropic_client import Turn as RunnerTurn
+        from bot.llm.chat_agent import compact  # lazy: chat_agent imports this module
+        # The runner keeps the full history; only what we send is compacted
+        # (oldest tool outputs stubbed) — the Desk's fix for the same window.
+        # Premarket's 19 tool calls overflowed CHAT_NUM_CTX without it.
+        msgs = anthropic_to_ollama(messages)
+        compact(msgs)
+        kw: dict[str, Any] = dict(
+            model=self.model,
+            system="\n\n".join(b.get("text", "") for b in system),
+            tools=[{"name": d["name"], "description": d["description"],
+                    "parameters": d.get("input_schema") or {"type": "object", "properties": {}}}
+                   for d in tools],
+            temperature=0.2,
+        )
+        t = chat(messages=msgs, **kw)
+        if t.done_reason == "length" and not t.tool_calls and not t.text:
+            compact(msgs, budget=CHAT_TRANSCRIPT_MAX_CHARS // 2, keep_last=1)
+            t = chat(messages=msgs, **kw)
+        if t.done_reason == "length" and not t.tool_calls and not t.text:
+            raise OllamaError("local model filled its context window without output")
+        content: list[dict] = [{"type": "text", "text": t.text}] if t.text else []
+        content += [{"type": "tool_use", "id": c["id"], "name": c["name"], "input": c["args"]}
+                    for c in t.tool_calls]
+        return RunnerTurn(stop_reason="tool_use" if t.tool_calls else "end_turn", content=content,
+                          input_tokens=t.prompt_eval_count, output_tokens=t.eval_count)
+
+
+def ready(model: str | None = None) -> bool:
+    """Is the local server up with ``model`` installed?"""
+    want = model or settings.chat_model
+    return any(m.get("name") == want for m in list_models())

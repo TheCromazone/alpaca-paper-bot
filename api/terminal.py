@@ -27,6 +27,7 @@ from sqlalchemy import String, asc, cast, desc, select
 from sqlalchemy.orm import Session
 
 from bot.config import (
+    CORE_SYMBOL,
     EQUITY_UNIVERSE,
     FIXED_INCOME_UNIVERSE,
     FULL_UNIVERSE,
@@ -56,6 +57,7 @@ from bot.db import (
     Signal,
     Trade,
 )
+from bot import core
 from bot.risk import appetite_profile
 
 router = APIRouter(prefix="/terminal", tags=["terminal"])
@@ -1039,6 +1041,8 @@ def risk() -> dict:
     now = datetime.now(timezone.utc)
     guards = []
     for p in positions:
+        if core.is_core(p.ticker):
+            continue  # the benchmark sleeve carries no stop or cut (bot/core.py)
         g = _guard(p, protection["synthetic_stops"])
         trail, stop, cut = g["trail"], g["stop"], g["cut"]
         er = next_er.get(p.ticker)
@@ -1204,6 +1208,8 @@ def brief() -> dict:
     # dry-run); a breached midday cut only by the midday routine. Otherwise the
     # position needs a manual sell.
     for p in positions:
+        if core.is_core(p.ticker):
+            continue  # cash-equivalent benchmark sleeve: no stop, no cut
         p_at = _aware(p.updated_at)
         g = _guard(p, synthetic)
         trail, stop, cut = g["trail"], g["stop"], g["cut"]
@@ -1248,14 +1254,18 @@ def brief() -> dict:
                 p.ticker, severity=1, metrics={**m, "action": "WATCH stop"}, at=p_at)
     sec: dict[str, float] = defaultdict(float)
     for p in positions:
-        if equity:
+        if equity and not core.is_core(p.ticker):
             sec[SECTOR_MAP.get(p.ticker, "Other")] += (p.market_value or 0) / equity
     for k, v in sec.items():
         if v > MAX_SECTOR_PCT:
             add("risk", "warn", f"{k} is {v * 100:.1f}% of equity — above the {MAX_SECTOR_PCT * 100:.0f}% sector guide.", severity=1, at=marks_at)
     if equity and cash is not None:
+        core_mv = sum(p.market_value or 0 for p in positions if core.is_core(p.ticker))
+        picks = sum(1 for p in positions if not core.is_core(p.ticker))
         add("risk", "info",
-            f"{len(positions)}/{LLM_MAX_POSITIONS} slots used · cash {cash / equity * 100:.1f}% (${cash:,.0f}) available to deploy.", at=marks_at)
+            f"{picks}/{LLM_MAX_POSITIONS} slots used · cash {cash / equity * 100:.1f}% (${cash:,.0f})"
+            + (f" + core {CORE_SYMBOL} {core_mv / equity * 100:.1f}% (${core_mv:,.0f})" if core_mv else "")
+            + " available to deploy.", at=marks_at)
 
     # --- catalysts -------------------------------------------------------
     seen = set()

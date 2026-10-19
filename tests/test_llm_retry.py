@@ -51,3 +51,44 @@ def test_own_faults_are_not_retried(monkeypatch):
 
     main._run_llm_with_retry(run_fn)
     assert len(calls) == 1
+
+
+QUOTA = "RateLimitError(\"Error code: 429 - {'error': {'type': 'usage_limit_reached'}}\")"
+
+
+def _record_backends(monkeypatch, outcomes):
+    from bot.llm import runner
+    seen: list = []
+    it = iter(outcomes)
+
+    def run_fn():
+        seen.append(runner._provider_override.get())
+        return _run(*next(it))
+    return seen, run_fn
+
+
+def test_quota_switches_to_the_fallback_at_once(monkeypatch):
+    slept: list[float] = []
+    monkeypatch.setattr(main.time, "sleep", slept.append)
+    monkeypatch.setattr(main, "_fallback_provider", lambda: "ollama")
+    seen, run_fn = _record_backends(monkeypatch, [("failed", QUOTA), ("ok", None)])
+    main._run_llm_with_retry(run_fn)
+    assert seen == [None, "ollama"] and slept == []
+
+
+def test_last_retry_runs_on_the_fallback(monkeypatch):
+    slept: list[float] = []
+    monkeypatch.setattr(main.time, "sleep", slept.append)
+    monkeypatch.setattr(main, "_fallback_provider", lambda: "ollama")
+    seen, run_fn = _record_backends(monkeypatch, [("failed", "APIError('overloaded')")] * 3 + [("ok", None)])
+    main._run_llm_with_retry(run_fn)
+    assert seen == [None, None, None, "ollama"]
+    assert slept == list(LLM_ROUTINE_RETRY_DELAYS_SECONDS)
+
+
+def test_no_fallback_keeps_the_old_schedule(monkeypatch):
+    slept: list[float] = []
+    monkeypatch.setattr(main.time, "sleep", slept.append)
+    seen, run_fn = _record_backends(monkeypatch, [("failed", QUOTA)] * 4)
+    main._run_llm_with_retry(run_fn)  # conftest: no local model available
+    assert seen == [None] * 4 and slept == list(LLM_ROUTINE_RETRY_DELAYS_SECONDS)

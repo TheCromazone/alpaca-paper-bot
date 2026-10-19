@@ -108,6 +108,77 @@ def benchmark_since_inception(
     }
 
 
+def risk_stats(equity: list[float], spy: list[float]) -> dict[str, Any]:
+    """Risk-adjusted scorecard vs SPY from aligned daily closes (oldest
+    first). Metric set from ai-hedge-fund / Vibe-Trading backtest metrics:
+    Sharpe & Sortino (rf = 0, √252), max drawdown, Calmar, CAPM beta and
+    annualized alpha, tracking error and information ratio. Pure."""
+    import math
+    n = min(len(equity), len(spy))
+    if n < 21:
+        return {"available": False, "note": f"need ≥21 daily closes, have {n}"}
+    rb = [equity[i] / equity[i - 1] - 1 for i in range(1, n)]
+    rm = [spy[i] / spy[i - 1] - 1 for i in range(1, n)]
+    k = len(rb)
+    mean = lambda xs: sum(xs) / len(xs)  # noqa: E731
+    mb, mm = mean(rb), mean(rm)
+    sd = lambda xs, m: math.sqrt(sum((x - m) ** 2 for x in xs) / (len(xs) - 1))  # noqa: E731
+    sb = sd(rb, mb)
+    down = math.sqrt(mean([min(x, 0.0) ** 2 for x in rb]))
+    var_m = sd(rm, mm) ** 2
+    beta = (sum((a - mb) * (b - mm) for a, b in zip(rb, rm)) / (k - 1)) / var_m if var_m else None
+    active = [a - b for a, b in zip(rb, rm)]
+    te = sd(active, mean(active))
+    peak, mdd, mdd_i = equity[0], 0.0, 0
+    for i, e in enumerate(equity[:n]):
+        peak = max(peak, e)
+        if peak and e / peak - 1 < mdd:
+            mdd, mdd_i = e / peak - 1, i
+    total_b, total_m = equity[n - 1] / equity[0] - 1, spy[n - 1] / spy[0] - 1
+    ann_b = (1 + total_b) ** (252 / k) - 1
+    r4 = lambda v: None if v is None else round(v, 4)  # noqa: E731
+    return {
+        "available": True, "days": k,
+        "total_return": r4(total_b), "spy_total_return": r4(total_m),
+        "excess_return": r4(total_b - total_m), "ann_return": r4(ann_b),
+        "ann_vol": r4(sb * math.sqrt(252)),
+        "sharpe": r4(mb / sb * math.sqrt(252)) if sb else None,
+        "sortino": r4(mb / down * math.sqrt(252)) if down else None,
+        "max_drawdown": r4(mdd), "max_drawdown_index": mdd_i,
+        "calmar": r4(ann_b / abs(mdd)) if mdd else None,
+        "beta": r4(beta),
+        "alpha_ann": r4((mb - beta * mm) * 252) if beta is not None else None,
+        "tracking_error": r4(te * math.sqrt(252)),
+        "information_ratio": r4(mean(active) / te * math.sqrt(252)) if te else None,
+    }
+
+
+def daily_equity_vs_spy(session: Session, *, days: int | None = None) -> list[tuple]:
+    """[(ny_date, equity, spy_close)] — the last despiked snapshot of each New
+    York weekday that carries a SPY mark."""
+    from zoneinfo import ZoneInfo
+    q = select(PortfolioSnapshot).order_by(asc(PortfolioSnapshot.at))
+    if days:
+        q = q.where(PortfolioSnapshot.at >= datetime.now(timezone.utc) - timedelta(days=days))
+    by_day: dict = {}
+    ny = ZoneInfo("America/New_York")
+    for r in despike_equity(session.scalars(q).all()):
+        d = _aware(r.at).astimezone(ny).date()
+        if r.spy_close and r.equity and d.weekday() < 5:  # weekend rows would dilute vol
+            by_day[d] = (r.equity, r.spy_close)
+    return [(d, e, m) for d, (e, m) in sorted(by_day.items())]
+
+
+def risk_adjusted(session: Session, *, days: int | None = None) -> dict[str, Any]:
+    """``risk_stats`` over the account's daily equity vs SPY."""
+    rows = daily_equity_vs_spy(session, days=days)
+    out = risk_stats([e for _, e, _ in rows], [m for _, _, m in rows])
+    if out.get("available"):
+        out["since"] = rows[0][0].isoformat()
+        out["max_drawdown_date"] = rows[out.pop("max_drawdown_index")][0].isoformat()
+    return out
+
+
 def _fifo_closed_lots(
     session: Session, *, since: datetime | None = None
 ) -> list[dict[str, Any]]:

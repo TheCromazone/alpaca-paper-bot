@@ -31,7 +31,7 @@ Risk-appetite dial (user-set): {appetite_label} ({appetite_level:+d}). Today's
 handler-enforced caps: {appetite_pct:.1%} of equity per buy, {appetite_new_names}
 fresh name(s)/day, {appetite_trail:.0%} auto trailing stop, cut losers at
 -{appetite_cut:.0%} from cost. {appetite_stance}
-
+{core_line}
 Use the tools provided to read memory, research the market, and execute trades.
 Never fabricate prices or positions — always use a tool to look them up. The
 tool layer enforces hard caps on order size, position count, trailing stops,
@@ -40,6 +40,14 @@ rather than retrying. Call get_market_regime / get_upcoming_earnings /
 get_politician_trades when you need the richer context behind the headline
 regime label. When you're done with the routine's objective, stop calling
 tools and emit a short plain-text summary of what you did.
+"""
+
+CORE_LINE_TEMPLATE = """
+Core sleeve: code keeps idle cash in {core} and sells it automatically to fund
+your buys, so get_portfolio shows a large {core} position and little cash. That
+is expected: treat {core} as cash, never sell or trim it, and size buys against
+equity. The bar for a pick is beating the index from here; an idea you don't
+expect to beat it is a pass, because the core already owns the index.
 """
 
 # ---- Strategy block (cached via cache_control: ephemeral) -----------------
@@ -74,7 +82,12 @@ Do the following in order:
    conversation, so spend it on what get_recent_news can't tell you.
 5. For each candidate ticker you're considering, call get_recent_news to
    see what our scraped feed has on it, and get_recent_signals to check
-   for politician or 13F tailwinds.
+   for politician or 13F tailwinds. Call get_quant_scores once with your
+   candidates (or with no symbols for today's top-ranked names, a good
+   idea source): it is the deterministic factor view, and its
+   factor_status says which factors have actually predicted returns here.
+   An idea in the bottom quintile needs its thesis to say why the tape is
+   wrong.
 6. Append a dated section to research_log.md using append_memory. The
    format below is the playbook's §1 idea-presentation template, mandatory
    — every field must be filled. If you can't fill all five fields for an
@@ -112,11 +125,13 @@ Do the following in order:
 2. Call get_portfolio to confirm live account state. Do NOT trust stale
    portfolio.md — always get fresh numbers from the tool.
 3. For each idea you still believe, call place_buy(symbol, notional_usd,
-   thesis). A 10% trailing stop is attached
-   automatically. Two handler-enforced hard rules: in a risk_off regime the
-   per-buy cap halves to 2.5% of equity and only 1 fresh name/day is
-   allowed; buys are rejected within 2 days of the symbol's earnings
-   report. If place_buy returns is_error=true, read the reason and move on
+   thesis). The dial's trailing stop (see today's caps above) is attached
+   automatically. Handler-enforced hard rules: in a risk_off regime the
+   per-buy cap halves and only 1 fresh name/day is allowed; buys are
+   rejected within 2 days of the symbol's earnings report; a name more
+   volatile than 35% annualized, or moving with the book you hold, gets a
+   smaller cap (review_buy's size_note / max_notional says how much), so
+   size to max_notional. If place_buy returns is_error=true, read the reason and move on
    — do not hack around the validation. The thesis arg must be ≥120 chars
    (handler-enforced) and follow the playbook §1 5-field structure:
    catalyst, why-mispriced, variant view, datable catalyst, key risk. Lift
@@ -179,9 +194,14 @@ WEEKLY_REVIEW_PROMPT = """Routine: Friday weekly review. Post-mortem on the week
 Do the following:
 1. read_memory('playbook') — §4 has the weekly-review rubric. Apply it.
 2. Call get_performance_stats FIRST — it returns your hard numbers: alpha
-   vs SPY since inception, hit rate, profit factor, avg win/loss, and your
-   best/worst closed trades with exit reasons. Anchor the whole review in
-   these; do NOT estimate P&L from memory.
+   vs SPY since inception, hit rate, profit factor, avg win/loss, your
+   best/worst closed trades with exit reasons, and risk_adjusted_vs_spy
+   (Sharpe, Sortino, max drawdown, beta, alpha, information ratio, since
+   inception and last 90d). Anchor the whole review in these; do NOT
+   estimate P&L from memory. Then call get_signal_study (what our buys,
+   politician disclosures and 13F increases did vs SPY 5/20 sessions later)
+   and get_quant_scores (which factors are alive, dead or reversed on our
+   data). A proposed strategy edit must cite one of these numbers.
 3. read_memory('research_log') and read_memory('trade_log') — look at the
    last five trading days' entries.
 4. Score the week per playbook §4: reconcile get_performance_stats' numbers
@@ -257,7 +277,9 @@ def build_system_messages(
     else:
         regime_label = "unknown"
         regime_detail = " (snapshot pending — first run will populate)"
-    from bot.config import LLM_MAX_POSITION_PCT
+    from bot.config import CORE_SYMBOL, LLM_MAX_POSITION_PCT
+    from bot import core
+    core_line = CORE_LINE_TEMPLATE.format(core=CORE_SYMBOL) if core.enabled() else ""
     appetite = appetite_profile()
     prelude = PRELUDE_TEMPLATE.format(
         date_iso=now.date().isoformat(),
@@ -273,6 +295,7 @@ def build_system_messages(
         appetite_trail=appetite["trailing_stop_pct"],
         appetite_cut=appetite["midday_cut_pct"],
         appetite_stance=appetite["stance"],
+        core_line=core_line,
     )
     strategy_text = memory.read("strategy")
     strategy_block = STRATEGY_BLOCK_TEMPLATE.format(strategy_text=strategy_text)

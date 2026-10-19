@@ -12,7 +12,7 @@ from apscheduler.triggers.cron import CronTrigger
 from loguru import logger
 from sqlalchemy import select as sa_select
 
-from bot import events
+from bot import core, events
 from bot.alpaca_client import AlpacaClient, cancel_and_wait, remaining_qty
 from bot.config import (
     FIXED_INCOME_UNIVERSE,
@@ -20,6 +20,7 @@ from bot.config import (
     FULL_UNIVERSE,
     LLM_ROUTINE_RETRY_DELAYS_SECONDS,
     LLM_ROUTINE_TRANSIENT_RETRIES,
+    LLM_FALLBACK_PROVIDER,
     LLM_TRAILING_STOP_PCT,
     MONITOR_EXTRA,
     ROOT,
@@ -100,6 +101,9 @@ _JOB_RUN_NAMES: dict[str, tuple[str, ...]] = {
     "llm_midday": ("llm_midday",),
     "llm_close": ("llm_close",),
     "llm_weekly_review": ("llm_weekly_review",),
+    "core_rebalance_1000": ("core_rebalance",),
+    "core_rebalance_1515": ("core_rebalance",),
+    "midday_cut": ("midday_cut", "core_rebalance"),
 }
 
 
@@ -135,7 +139,9 @@ def _log_job(name: str, fn):
         jr_id = jr.id
     status, msg = "ok", ""
     try:
-        fn()
+        result = fn()
+        if result is not None:
+            msg = str(result)[:1000]  # e.g. the core rebalance's decision
     except Exception as exc:
         status = "failed"
         msg = repr(exc)
@@ -262,6 +268,7 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
             trail = row.trail_pct or LLM_TRAILING_STOP_PCT
             if (
                 not settings.dry_run
+                and not core.is_core(sym)  # the benchmark sleeve carries no stop
                 and not row.stop_order_id
                 and lp.market_price > 0
                 and (row.peak_price or 0) > 0
@@ -435,15 +442,19 @@ def _reconcile_trade_fills(alpaca: AlpacaClient) -> None:
         logger.info("reconciled {} trade fill(s) against Alpaca", updated)
 
 
+PRICE_HISTORY_BARS = 520  # ~2 trading years
+
+
 def _refresh_price_history(alpaca: AlpacaClient) -> None:
-    """Load up to ~1yr of daily bars for the universe (momentum/dip scoring,
-    regime breadth) plus the monitor-only instruments the dashboard shows
-    (sectors, global, FX, commodities, crypto — never tradable)."""
+    """Load ~2yr of daily bars for the universe (factor scores in bot/quant.py
+    need 252 bars of lookback plus history to measure their IC; regime
+    breadth) plus the monitor-only instruments the dashboard shows (sectors,
+    global, FX, commodities, crypto — never tradable)."""
     universe = EQUITY_UNIVERSE + FIXED_INCOME_UNIVERSE + ["SPY"] + list(MONITOR_EXTRA)
     # Deduplicate
     universe = list(dict.fromkeys(universe))
     for ticker in universe:
-        bars = alpaca.daily_bars(ticker, limit=260)
+        bars = alpaca.daily_bars(ticker, limit=PRICE_HISTORY_BARS)
         if not bars:
             continue
         with SessionLocal.begin() as s:
@@ -553,6 +564,24 @@ def daily_earnings_refresh() -> None:
     _log_job("earnings_daily", earnings_job.run)
 
 
+def core_rebalance_job() -> None:
+    """Keep idle cash in the benchmark (bot/core.py)."""
+    if not _is_trading_day():
+        _skip_job("core_rebalance", "NYSE holiday — market closed today")
+        return
+    _log_job("core_rebalance", core.rebalance)
+
+
+def midday_cut_job() -> None:
+    """Deterministic backstop for the midday cut, after the routine and its
+    retries have had their turn; then re-park the proceeds in the core."""
+    if not _is_trading_day():
+        _skip_job("midday_cut", "NYSE holiday — market closed today")
+        return
+    _log_job("midday_cut", core.cut_losers)
+    _log_job("core_rebalance", core.rebalance)
+
+
 def sync_account_job() -> None:
     """Standalone account+positions sync. Was previously called only from
     the retired ``tick()``; when the quant strategy was retired in Phase 5
@@ -603,14 +632,36 @@ def _is_transient_llm_error(error: str | None) -> bool:
     return any(m in e for m in _TRANSIENT_LLM_ERROR_MARKERS)
 
 
+# Quota exhaustion resets on the provider's own cycle (hours), not minutes.
+_QUOTA_LLM_ERROR_MARKERS = ("usage_limit_reached", "insufficient_quota", "credit balance")
+
+
+def _fallback_provider() -> str | None:
+    """The fallback backend when it is configured, differs from the primary
+    and is reachable right now; else None."""
+    fb = (LLM_FALLBACK_PROVIDER or "").lower()
+    if not fb or fb == (settings.llm_provider or "").lower():
+        return None
+    try:
+        from bot.llm import ollama_client
+        return fb if ollama_client.ready() else None
+    except Exception:
+        return None
+
+
 def _run_llm_with_retry(run_fn) -> None:
     """Run a routine; if its LLMRun ended ``failed`` on a transient provider
     error, wait and run it again (fresh LLMRun row). Aug-11/12/13/27 each lost
     a whole routine to Codex overload / expired-token errors that cleared
-    within minutes. Runs in the job's own worker thread, so the sleep blocks
-    nothing else on the scheduler."""
+    within minutes. The last retry runs on the local fallback model, and a
+    quota error switches to it at once with no wait (Oct-16 lost every
+    routine to Codex usage_limit_reached). Runs in the job's own worker
+    thread, so the sleep blocks nothing else on the scheduler."""
+    from bot.llm.runner import provider_override
+    backend: str | None = None
     for attempt in range(LLM_ROUTINE_TRANSIENT_RETRIES + 1):
-        run_id = run_fn()
+        with provider_override(backend):
+            run_id = run_fn()
         with SessionLocal() as s:
             row = s.get(LLMRun, run_id) if run_id is not None else None
         if row is None or row.status != "failed" or not _is_transient_llm_error(row.error):
@@ -618,6 +669,13 @@ def _run_llm_with_retry(run_fn) -> None:
         if attempt >= LLM_ROUTINE_TRANSIENT_RETRIES:
             logger.error("routine {} failed after {} retries: {}", row.routine, attempt, row.error)
             return
+        quota = any(m in (row.error or "").lower() for m in _QUOTA_LLM_ERROR_MARKERS)
+        if backend is None and (quota or attempt == LLM_ROUTINE_TRANSIENT_RETRIES - 1):
+            backend = _fallback_provider()
+            if backend and quota:
+                logger.warning("routine {} hit a provider quota ({}); re-running now on {}",
+                               row.routine, (row.error or "")[:120], backend)
+                continue
         logger.warning(
             "routine {} hit transient error ({}); retrying in {}s",
             row.routine, (row.error or "")[:120], LLM_ROUTINE_RETRY_DELAYS_SECONDS[attempt],
@@ -785,6 +843,18 @@ def build_scheduler() -> BlockingScheduler:
     scheduler.add_job(daily_earnings_refresh, CronTrigger(
         hour="22", minute="0", timezone="UTC"),
         id="earnings")
+
+    # Core sleeve (bot/core.py): park idle cash in SPY after the buy window,
+    # after the midday cut, and once more before the last-30-min rule. Picks
+    # fund themselves from it on demand, so timing only bounds idle cash.
+    for hour, minute in ((10, 0), (15, 15)):
+        scheduler.add_job(core_rebalance_job, CronTrigger(
+            day_of_week="mon-fri", hour=hour, minute=minute, timezone="America/New_York"),
+            id=f"core_rebalance_{hour}{minute:02d}", max_instances=1, coalesce=True)
+    # 14:15 ET: the midday routine (13:00) plus its +10/+15/+25 min retries are done.
+    scheduler.add_job(midday_cut_job, CronTrigger(
+        day_of_week="mon-fri", hour=14, minute=15, timezone="America/New_York"),
+        id="midday_cut", max_instances=1, coalesce=True)
 
     # Account + positions sync — every 5 min, all hours. Cheap (one Alpaca
     # account+positions call) and keeps PortfolioSnapshot history rolling

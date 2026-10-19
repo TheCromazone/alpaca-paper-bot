@@ -25,6 +25,8 @@ from bot.config import (
     CHAT_MAX_STEPS,
     CHAT_TOOL_RESULT_MAX_CHARS,
     CHAT_TRANSCRIPT_MAX_CHARS,
+    CORE_SYMBOL,
+    CORE_TARGET_INVESTED_PCT,
     LLM_MAX_GROSS_EXPOSURE_PCT,
     LLM_MAX_POSITION_PCT,
     LLM_MAX_POSITIONS,
@@ -106,6 +108,7 @@ Hard caps live in code, not prompts: max {LLM_MAX_POSITIONS} positions, gross ex
 Signal feeds the bot reads: scraped news with VADER/FinBERT sentiment (every 15 min), House + Senate PTR disclosures (daily), 13F filings for 30 funds (weekly), daily closes, market regime (VIX / SPY MAs / 10Y-2Y / breadth), earnings calendar.
 
 THE BOOK RIGHT NOW: {_book_line()}
+CORE SLEEVE: code parks idle cash in {CORE_SYMBOL} (bot/core.py) up to ~{CORE_TARGET_INVESTED_PCT:.0%} invested with the picks, trims it as picks grow, and sells it to fund each bot buy — so a large {CORE_SYMBOL} line and low cash are by design. Treat it as cash-equivalent: it is not a pick, has no stop or cut, and the routines cannot trade it. Matt can turn it off with bot_settings core_sleeve_enabled=0.
 
 HOW TO WORK
 - Use tools for every number — never estimate prices, P/L or positions from memory. get_bot_status and get_portfolio answer most questions; get_llm_runs explains what a routine did and why; read_memory('research_log') has the bot's own notes.

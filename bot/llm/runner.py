@@ -9,8 +9,10 @@ without replaying the content.
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Iterator
 
 from loguru import logger
 from sqlalchemy import func, select
@@ -39,6 +41,20 @@ try:
     from openai import RateLimitError as _OpenAIRateLimitError  # openai >=1.x
 except Exception:  # pragma: no cover
     _OpenAIRateLimitError = None  # type: ignore
+
+
+# Set by bot.main's retry loop to run one attempt on the fallback backend
+# (local Ollama) instead of settings.llm_provider.
+_provider_override: ContextVar[str | None] = ContextVar("llm_provider_override", default=None)
+
+
+@contextmanager
+def provider_override(provider: str | None) -> Iterator[None]:
+    tok = _provider_override.set(provider)
+    try:
+        yield
+    finally:
+        _provider_override.reset(tok)
 
 
 _SUMMARY_CAP_CHARS = 2048
@@ -105,12 +121,16 @@ def run_routine(routine: str) -> int:
 
 
 def _run_routine(routine: str) -> int:
-    provider = (settings.llm_provider or "anthropic").lower()
+    provider = (_provider_override.get() or settings.llm_provider or "anthropic").lower()
+    # Flat-fee / free backends: no per-token budget guard.
+    flat = provider in ("codex_oauth", "ollama")
 
     # Provider-specific preflight + model selection
     if provider == "codex_oauth":
         active_model = settings.llm_model_codex
         # codex_auth manages the OAuth token; we don't gate on a key string.
+    elif provider == "ollama":
+        active_model = settings.chat_model
     else:
         if not settings.anthropic_api_key:
             logger.warning(
@@ -121,7 +141,7 @@ def _run_routine(routine: str) -> int:
 
     # Budget guard only applies to per-token providers. Codex/Plus is flat.
     budget = settings.llm_daily_usd_budget
-    if provider == "codex_oauth":
+    if flat:
         spent_already = 0.0
         budget_remaining = float("inf")
     else:
@@ -193,6 +213,9 @@ def _run_routine(routine: str) -> int:
         if provider == "codex_oauth":
             from bot.llm.openai_client import CodexClient  # local import — keeps anthropic-only deploys lighter
             client: Any = CodexClient(model=active_model)
+        elif provider == "ollama":
+            from bot.llm.ollama_client import RoutineClient
+            client = RoutineClient(model=active_model)
         else:
             client = AnthropicClient(
                 model=active_model,
@@ -202,12 +225,12 @@ def _run_routine(routine: str) -> int:
         for step in range(iter_cap):
             # Throttle: slow back-to-back turns so we don't burst past the
             # org's per-minute input-token limit. Skip the first turn.
-            if step > 0 and LLM_TURN_THROTTLE_SECONDS > 0:
+            if step > 0 and LLM_TURN_THROTTLE_SECONDS > 0 and provider != "ollama":
                 time.sleep(LLM_TURN_THROTTLE_SECONDS)
 
             # Budget guard: recompute each iteration. (Codex/Plus path
             # returns 0.0 — the guard never fires; that's intentional.)
-            if provider != "codex_oauth" and spent_already + usd_cost > budget:
+            if not flat and spent_already + usd_cost > budget:
                 logger.warning(
                     "run_routine({}): budget halt at step {} — spent ${:.3f} "
                     "(pre=${:.3f} + step=${:.3f}) > budget ${}",
@@ -240,6 +263,11 @@ def _run_routine(routine: str) -> int:
                     if not is_rl:
                         # Some 429s come back wrapped — fall back to status-code sniff.
                         is_rl = "429" in str(exc) or "rate_limit" in str(exc).lower()
+                    if "usage_limit_reached" in str(exc):
+                        # A spent quota, not a burst limit: backing off inside the
+                        # run only burns the window; fail so the retry loop can
+                        # switch to the fallback backend.
+                        is_rl = False
                     if not is_rl or attempt >= LLM_RATE_LIMIT_RETRIES:
                         raise
                     last_rl_exc = exc

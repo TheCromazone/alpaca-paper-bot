@@ -238,6 +238,14 @@ def no_broker_sleep(monkeypatch):
     monkeypatch.setattr(ac.time, "sleep", lambda *_: None)
 
 
+@pytest.fixture(autouse=True)
+def no_local_llm(monkeypatch):
+    """The routine fallback probes a local Ollama server; tests never do."""
+    from bot.llm import ollama_client
+
+    monkeypatch.setattr(ollama_client, "ready", lambda *a, **k: False)
+
+
 @pytest.fixture
 def fake(monkeypatch):
     """A FakeAlpaca wired into every module that constructs AlpacaClient."""

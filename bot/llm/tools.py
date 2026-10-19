@@ -40,6 +40,7 @@ from bot.config import (
     LLM_MAX_TOOL_RESULT_SIGNALS,
     LLM_MAX_TOOL_RESULT_WEB,
     LLM_MEMORY_READ_MAX_CHARS,
+    LLM_MIN_CASH_RESERVE_PCT,
     LLM_MIN_THESIS_CHARS,
     LLM_TRAILING_STOP_MAX,
     LLM_TRAILING_STOP_MIN,
@@ -57,11 +58,12 @@ from bot.db import (
     SessionLocal,
     Trade,
 )
-from bot import control, events, proposals
+from bot import control, core, events, proposals, quant
 from bot.llm import memory
 from bot.performance import (
     benchmark_since_inception,
     realized_performance,
+    risk_adjusted,
     signal_attribution,
 )
 from bot.risk import AllocationContext, appetite_profile, assess_llm_buy
@@ -769,6 +771,48 @@ def _h_get_market_regime(args: dict) -> dict:
     return {"available": True, **snap}
 
 
+_QUANT_HOW_TO_READ = (
+    "Deterministic factor scorecard (bot/quant.py), same numbers for every routine. "
+    "pct_rank 1.0 = best single stock in the universe today; factors are cross-sectional "
+    "z-scores (±3). factor_status is a strict IC bench on our own ~2y of prices "
+    "(5-session forward return, shuffled control, train/test): 'alive' = has predicted "
+    "returns here; 'dead' = hasn't, so its tilt is weak evidence; 'reversed' factors are "
+    "already zeroed in the composite. A pick in the bottom quintile is fighting the tape: "
+    "say why in the thesis."
+)
+
+
+def _h_get_quant_scores(args: dict) -> dict:
+    raw = args.get("symbols") or []
+    if isinstance(raw, str):
+        raw = [raw]
+    syms = [_normalize_symbol(str(x)) for x in raw][:15]
+    m = quant.model()
+    out: dict[str, Any] = {
+        "as_of": m["as_of"], "weights": m["weights"],
+        "factor_status": {k: {f: v.get(f) for f in ("label", "ic", "t", "n")}
+                          for k, v in m["status"].items()},
+        "how_to_read": _QUANT_HOW_TO_READ,
+    }
+    if syms:
+        out["scores"] = {sym: quant.score_for(sym) for sym in syms}
+    else:
+        out.update(quant.ranking(max(1, min(int(args.get("top") or 10), 20))))
+    return out
+
+
+def _h_get_signal_study(args: dict) -> dict:
+    return {
+        "study": quant.signal_study(),
+        "how_to_read": (
+            "Excess return vs SPY 5 and 20 sessions after each event (disclosures enter the "
+            "next session's close; our own buys that day's close). |t| ≥ 2 with a few dozen "
+            "events is evidence; fewer events or |t| < 2 is noise. Overlapping events "
+            "overstate t, so treat it as an upper bound."
+        ),
+    }
+
+
 def _h_get_performance(args: dict) -> dict:
     """The bot's own scorecard, so the post-mortem reasons from numbers.
 
@@ -784,6 +828,7 @@ def _h_get_performance(args: dict) -> dict:
         bench = benchmark_since_inception(s)
         rp = realized_performance(s, recent_limit=5)
         attribution = signal_attribution(s)
+        risk = {"since_inception": risk_adjusted(s), "last_90d": risk_adjusted(s, days=90)}
 
     def _slim(lot: dict | None) -> dict | None:
         if not lot:
@@ -813,6 +858,8 @@ def _h_get_performance(args: dict) -> dict:
         # {kind: {lots, wins, pnl, hit_rate_pct}} — co-occurrence attribution,
         # small dict (≤ a handful of kinds), safe for the token budget.
         "signal_attribution": attribution,
+        # Sharpe/Sortino/drawdown/beta/alpha/IR vs SPY on daily closes.
+        "risk_adjusted_vs_spy": risk,
     }
 
 
@@ -889,6 +936,11 @@ def _h_place_buy(args: dict) -> dict:
     notional = _require_pos_float(args, "notional_usd")
     thesis = _require_str(args, "thesis", min_len=LLM_MIN_THESIS_CHARS)
     _guard_pause("place_buy")
+    if core.is_core(symbol) and control.is_agent_source():
+        raise ToolError(
+            f"{symbol} is the core sleeve: code keeps idle cash in it and sells it to "
+            "fund your picks. Buy individual names instead."
+        )
 
     c = _alpaca()
     market_open = c.market_is_open()
@@ -918,11 +970,25 @@ def _h_place_buy(args: dict) -> dict:
     max_position_pct = LLM_MAX_POSITION_PCT * appetite["position_pct_mult"]
     if risk_off:
         max_position_pct /= 2
+    # Risk-scaled cap (ai-hedge-fund risk_manager): a name more volatile than
+    # the vol target, or moving with the held book, gets a smaller cap. The
+    # multiplier is ≤ 1, so the dial stays the ceiling. Fail-open: no price
+    # data = no scaling, never a blocked buy.
+    book = [p["ticker"] for p in snap["positions"] if not core.is_core(p["ticker"])]
+    try:
+        risk_stats = quant.risk_stats(symbol, book)
+        size_mult, size_note = quant.size_multiplier(risk_stats)
+    except Exception as exc:  # pragma: no cover — DB/pandas read, unexpected
+        logger.warning("place_buy {}: risk scaling unavailable: {}", symbol, exc)
+        risk_stats, size_mult, size_note = {}, 1.0, ""
+    max_position_pct *= size_mult
     max_notional = equity * max_position_pct
     if notional > max_notional + 0.01:
         cap_note = f" — appetite dial is {appetite['label']} ({appetite['level']:+d})"
         if risk_off:
             cap_note += "; regime is risk_off, which halves the dial's cap"
+        if size_note:
+            cap_note += f"; risk-scaled: {size_note}"
         raise ToolError(
             f"notional ${notional:.2f} exceeds {max_position_pct:.1%} cap "
             f"${max_notional:.2f} (equity ${equity:.2f}){cap_note}"
@@ -940,12 +1006,17 @@ def _h_place_buy(args: dict) -> dict:
     if not mid or mid <= 0:
         raise ToolError(f"no live quote for {symbol}; refusing to size order")
 
-    held = {p["ticker"]: p for p in snap["positions"]}
+    # The core sleeve (bot/core.py) is cash-equivalent for every pick cap:
+    # it is not a position the caps meter, and its value is cash this buy
+    # can claim (core.fund sells it below, before the order).
+    core_pos = next((p for p in snap["positions"] if core.is_core(p["ticker"])), None)
+    core_mv = core_pos["market_value"] if core_pos else 0.0
+    held = {p["ticker"]: p for p in snap["positions"] if not core.is_core(p["ticker"])}
     # Unfilled buy orders (see _pending_buys) count toward the position count
     # and the size cap — never toward deciding whether a name is "new": an
     # open buy order on a name we don't hold (stale, or placed outside the
     # bot) must not turn a fresh name into a cap-exempt "top-up".
-    pending = _pending_buys(c)
+    pending = {k: v for k, v in _pending_buys(c).items() if not core.is_core(k)}
     pend = pending.get(symbol)
     pending_qty = (pend["qty"] + pend["notional"] / mid) if pend else 0.0
     pending_notional = pending_qty * mid
@@ -979,7 +1050,7 @@ def _h_place_buy(args: dict) -> dict:
     assessment = assess_llm_buy(
         AllocationContext(
             equity=equity,
-            cash=snap["cash"],
+            cash=snap["cash"] + core_mv,
             buying_power=snap["buying_power"],
             current_positions={
                 ticker: position["market_value"] for ticker, position in held.items()
@@ -1045,6 +1116,11 @@ def _h_place_buy(args: dict) -> dict:
     # mutation, so a queued or reviewed buy must stop HERE (past it, a
     # queued top-up would have cancelled the held position's stop). ---
     cut = appetite["midday_cut_pct"]
+    try:
+        quant_card = quant.score_for(symbol)
+    except Exception as exc:  # pragma: no cover — DB/pandas read, unexpected
+        logger.warning("place_buy {}: quant score unavailable: {}", symbol, exc)
+        quant_card = None
     review = {
         "symbol": symbol, "side": "buy", "notional_usd": round(notional, 2),
         "est_price": mid, "est_qty": qty, "is_new_name": is_new_name,
@@ -1060,11 +1136,23 @@ def _h_place_buy(args: dict) -> dict:
         "pnl_at_plus10": round(notional * 0.10, 2), "pnl_at_plus20": round(notional * 0.20, 2),
         "equity": round(equity, 2), "regime": regime_label, "appetite": appetite["label"],
         "market_open": market_open, "paused": control.is_paused(),
+        "size_mult": round(size_mult, 3), "size_note": size_note or None,
+        "quant": quant_card,
     }
+    # Cash this buy must raise from the core to keep the real cash floor.
+    shortfall = notional - (snap["cash"] - equity * LLM_MIN_CASH_RESERVE_PCT)
+    if shortfall > 0 and core_mv:
+        review["funded_from_core_usd"] = round(min(shortfall, core_mv), 2)
     if control.reviewing():
         return {"ok": True, "status": "would_place", **review}
     if control.wants_queue():
         return proposals.queue("buy", symbol, args, thesis=thesis, review=review)
+
+    if shortfall > 0 and core_mv and not settings.dry_run:
+        try:
+            core.fund(c, shortfall, symbol)
+        except Exception as exc:
+            raise ToolError(f"could not free cash from the core sleeve for {symbol}: {exc}")
 
     # Cancel any open opposite-side order on this symbol BEFORE placing the
     # buy. Last week's quant strategy hit a 44% Alpaca rejection rate from
@@ -1128,8 +1216,11 @@ def _h_place_buy(args: dict) -> dict:
         s.add(Decision(
             ticker=symbol,
             action="buy",
-            composite_score=0.0,
-            score_breakdown={"llm": True, "thesis_chars": len(thesis)},
+            # The deterministic scorecard at decision time, so the weekly
+            # review can measure whether picks the factors liked did better.
+            composite_score=(quant_card or {}).get("composite_z") or 0.0,
+            score_breakdown={"llm": True, "thesis_chars": len(thesis), "quant": quant_card,
+                             "size_mult": round(size_mult, 3), "risk": risk_stats},
             reason=thesis,
             dry_run=settings.dry_run,
             trade_id=trade.id,
@@ -1166,6 +1257,11 @@ def _h_place_sell(args: dict) -> dict:
     qty_raw = args.get("qty", "all")
     reason = _require_str(args, "reason", min_len=LLM_MIN_THESIS_CHARS)
     _guard_pause("place_sell")
+    if core.is_core(symbol) and control.is_agent_source():
+        raise ToolError(
+            f"{symbol} is the core sleeve, rebalanced by code (bot/core.py); it is not "
+            "a pick to cut or trim. Sell individual names only."
+        )
 
     c = _alpaca()
     market_open = c.market_is_open()
@@ -1794,6 +1890,43 @@ def _build_registry() -> dict[str, ToolSpec]:
             },
             handler=_h_log_decision,
             routines=frozenset({"premarket", "execute", "midday", "close"}),
+        ),
+        "get_quant_scores": ToolSpec(
+            definition={
+                "name": "get_quant_scores",
+                "description": (
+                    "Deterministic factor scorecard: 12-1 momentum, 52-week-high proximity, "
+                    "1-month reversal, low volatility, earnings-day abnormal-return drift and "
+                    "net politician disclosures, blended into a composite with a percentile "
+                    "rank across the single-stock universe, plus each factor's measured IC on "
+                    "our own data. Pass symbols to score candidates, or omit them for today's "
+                    "top/bottom names. place_buy records the score on every buy."
+                ),
+                "input_schema": {
+                    "type": "object",
+                    "properties": {
+                        "symbols": {"type": "array", "items": {"type": "string"},
+                                    "description": "Up to 15 tickers to score."},
+                        "top": {"type": "integer", "description": "Top/bottom N when no symbols (default 10)."},
+                    },
+                },
+            },
+            handler=_h_get_quant_scores,
+            routines=frozenset({"premarket", "execute", "midday", "weekly_review"}),
+        ),
+        "get_signal_study": ToolSpec(
+            definition={
+                "name": "get_signal_study",
+                "description": (
+                    "Event study of our own signal sources vs SPY: what happened 5 and 20 "
+                    "sessions after the LLM's buys, House/Senate politician buys and sells "
+                    "(overall and by most active member), and 13F increases. Use it to "
+                    "decide which sources deserve weight instead of going on reputation."
+                ),
+                "input_schema": {"type": "object", "properties": {}},
+            },
+            handler=_h_get_signal_study,
+            routines=frozenset({"premarket", "weekly_review"}),
         ),
     }
     # Market-triggered flash briefs research like premarket and never trade.

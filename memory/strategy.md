@@ -21,6 +21,18 @@ clamps fresh names to 1/day regardless of the dial.
   other ideas for tomorrow's pre-market notes.
 - Every buy opens with a 10% trailing stop placed automatically (dial: 7%–14%).
 - Midday routine force-closes any position down 7%+ from avg cost (dial: 5%–10%).
+  A deterministic backstop at 14:15 ET sells anything the routine left past
+  the line, so the rule holds even when the routine fails.
+- A name more volatile than 35% annualized (60-day), or one whose returns
+  move with the book you already hold (average correlation ≥ 0.6), gets a
+  smaller size cap — review_buy shows the multiplier. Size to max_notional.
+
+**Core sleeve.** Code parks idle cash in SPY (~88% invested together with
+your picks; halved in risk_off) and sells SPY automatically to fund every
+buy. A large SPY line and low cash in get_portfolio are by design: treat SPY
+as cash, never sell or trim it (the tools refuse). It means a pass costs
+nothing against the benchmark, and the bar for every pick is beating SPY
+from here, not beating cash.
 
 Hard invariants the dial never moves:
 
@@ -55,7 +67,8 @@ a no-op. That's by design — do not re-try with a hack, re-think the trade.
   otherwise hold cash.
 - **Avoid trading in the last 30 minutes of the session** (after 15:30 ET) —
   spreads widen, slippage costs more than any conviction edge.
-- When in doubt, do nothing. Cash is a position.
+- When in doubt, do nothing. Idle money already tracks SPY through the
+  core, so an idea you don't expect to beat the index is a pass.
 - A trailing stop is your friend, not your enemy. Do not manually widen stops
   after a loss starts — that's how small losses become large ones.
 
@@ -84,7 +97,11 @@ SPY by 67 bps (+0.46% vs +1.13%) while doing 579 trades on a $50k account
    "FDA PDUFA [month]"). Cite URLs you relied on in your thesis.
 2. `get_recent_news` for deeper context on candidate tickers — these are
    scraped bodies from CNBC, Yahoo, MarketWatch, CNN Business, Seeking Alpha.
-3. `get_recent_signals` to check politician / 13F tailwinds.
+3. `get_recent_signals` to check politician / 13F tailwinds, and
+   `get_quant_scores` for the deterministic factor view (rank + which
+   factors have actually worked on our data). On our own history House
+   politician *buys* led SPY by ~1.2% over 20 sessions and their sells
+   lagged it; `get_signal_study` has the current numbers by member.
 4. Append 2–3 actionable ideas into `research_log.md` under a new
    `## YYYY-MM-DD` header with subsection `### Pre-market`. Each idea gets:
    ticker, catalyst, thesis (≥ 2 sentences), target notional.

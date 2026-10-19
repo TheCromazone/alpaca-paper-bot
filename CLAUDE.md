@@ -26,17 +26,18 @@ routine is skipped (JobRun status `skipped`) on NYSE holidays.
 | `close` (Mon-Fri 16:00) | log only | append day P/L to `research_log.md` |
 | `weekly_review` (Fri 17:00) | post-mortem | propose strategy.md edits in plain text — user applies manually |
 
-A routine whose `LLMRun` ends `failed` on a transient provider error (Codex "overloaded", expired token, connection) is re-run with backoff (+10, +15, +25 min — `LLM_ROUTINE_RETRY_DELAYS_SECONDS`) by `bot/main.py:_run_llm_with_retry`; our own faults (iteration ceiling, budget halt) are not retried. A run with no tool call and no text is recorded `failed`, not `ok`.
+A routine whose `LLMRun` ends `failed` on a transient provider error (Codex "overloaded", expired token, connection) is re-run with backoff (+10, +15, +25 min — `LLM_ROUTINE_RETRY_DELAYS_SECONDS`) by `bot/main.py:_run_llm_with_retry`; our own faults (iteration ceiling, budget halt) are not retried. The last retry runs on the local Ollama model (`LLM_FALLBACK_PROVIDER`, `bot/llm/ollama_client.py:RoutineClient`, via `runner.provider_override`), and a quota error (`usage_limit_reached`) switches to it at once — LLMRun.model then reads `qwen3.8:27b`. A run with no tool call and no text is recorded `failed`, not `ok`.
 
 `bot/llm/tools.py` is **the trust boundary** — caps are enforced in handler code, **not** in prompts. The model proposes; tools verify and execute. If you're tempted to relax a cap by tweaking a prompt, fix it in `tools.py` instead. Two layers of caps:
 
 - **Dial-scaled** (`LLM_RISK_APPETITE_PROFILES` in `bot/config.py`, level −2…+2 stored in `bot_settings.risk_appetite`, set via `POST /bot/appetite` from the terminal's DIAL panel (`components/AppetiteDial.tsx`), read fresh per order by `bot/risk.py:appetite_profile`): per-buy size 2.5–8% of equity, 1–4 fresh names/day, 7–14% trailing stop on new buys (a held position keeps its recorded `trail_pct`), 5–10% midday cut. `risk_off` regime halves size and clamps fresh names to 1/day on top of the dial. Neutral (0) = the old fixed 5% / 2 names / 10% / 7%.
 - **Hard invariants** (`tools.py` + `bot/risk.py:assess_llm_buy`, unit-tested): 25-position max and size cap with unfilled buy orders counted, gross exposure ≤ 90%, cash reserve ≥ 8%, sector ≤ 25% (unmapped "Other" tickers exempt), 2-day earnings blackout (whole dates), 120-char thesis, 3-day (calendar) wash window on re-entry buys only (sells are never blocked). `GET /risk/limits` exposes the fixed ones.
-- **Not** enforced in code (prompt-only): the midday cut itself, bond-ETF avoidance, and restricting symbols to FULL_UNIVERSE (MONITOR_EXTRA ETFs are buyable).
+- **Risk-scaled size cap** (`bot/quant.py:size_multiplier`, applied in `place_buy`): 60-day vol above 35% and average correlation ≥ 0.6 with the held book shrink the dial's cap (multiplier ≤ 1, fail-open on missing data).
+- **Not** enforced in code (prompt-only): bond-ETF avoidance, and restricting symbols to FULL_UNIVERSE (MONITOR_EXTRA ETFs are buyable). The midday cut is the routine's job, with a deterministic backstop (`bot/core.py:cut_losers`, 14:15 ET) for whatever it left open.
 
 The dashboard never hardcodes dial numbers: `components/term/useCaps.ts` reads `/bot/appetite`, and `api/terminal.py:_dial()` feeds the guard math (`_guard`'s cut level) and routine mandates. Add new cap copy through those, not literals.
 
-**Who actually sells a breached position.** Alpaca rejects GTC trailing stops on fractional positions, so most positions have no broker stop. `bot/main.py`'s `sync_account` job (every 5 min, independent of the LLM routines) sells synthetically when price < peak × (1 − trail) — but only while the scheduler runs and DRY_RUN is off. The midday cut is sold only by the midday routine. `api/terminal.py:_stop_protection` / `/bot/status.synthetic_stops` report this; the dashboard shows MANUAL SELL when nothing will act.
+**Who actually sells a breached position.** Alpaca rejects GTC trailing stops on fractional positions, so most positions have no broker stop. `bot/main.py`'s `sync_account` job (every 5 min, independent of the LLM routines) sells synthetically when price < peak × (1 − trail) — but only while the scheduler runs and DRY_RUN is off. The midday cut is sold by the midday routine, then by the 14:15 ET backstop job (`midday_cut`, not blocked by PAUSE — source `synthetic`). `api/terminal.py:_stop_protection` / `/bot/status.synthetic_stops` report this; the dashboard shows MANUAL SELL when nothing will act.
 
 `memory/` holds four committed markdown files that *are* the bot's persistent state across restarts: `strategy.md` (rulebook, hand-authored, never written by the LLM), `portfolio.md` (regenerated every trading routine), `trade_log.md` (append-only by tool handlers), `research_log.md` (append-only daily ledger). The runner injects `strategy.md` behind an Anthropic prompt-cache breakpoint, so the second routine of the day reads the rulebook at cache-read pricing.
 
@@ -152,6 +153,41 @@ research behind it: `docs/research/2026-10-13-platform-teardown.md`.
   plus `propose_trade`, which only ever queues (source `mcp`). See `docs/mcp.md`.
 - Desk tools come from `bot/llm/chat_tools_{agent,rules,intel,lab}.py` via
   `chat_tools._build()`; add new ones there and to `DeskActivity.tsx:FAMILY`.
+
+## Deterministic layer: core sleeve + quant scorecard (2026-10-19)
+
+Diagnosis that drove it: Jun–Oct 2026 the book averaged 60–70% cash (beta to
+SPY 0.08 over 90d), so it lagged SPY by ~4.6pp over 90d; the LLM's own buys
+show no significant edge (event study: +1.1% vs SPY at 20d, t≈0.9).
+Ideas ported from virattt/ai-hedge-fund and HKUDS/Vibe-Trading.
+
+- **Core sleeve** (`bot/core.py`, `CORE_*` in config): idle cash is parked in
+  `CORE_SYMBOL` (SPY) up to 88% invested incl. picks (risk_off halves it),
+  rebalanced 10:00 / 14:15 / 15:15 ET with a 1%-of-equity deadband.
+  `place_buy` treats core value as cash for every pick cap and sells core
+  (`core.fund`) for any shortfall below the 8% cash floor before the order.
+  Routines/Loops can't buy or sell the core; the synthetic stop, terminal
+  guards/flags and the drift audit skip it. Trades carry `sleeve='core'`.
+  Off switch: `bot_settings.core_sleeve_enabled = "0"`. DRY_RUN logs only.
+- **Quant scorecard** (`bot/quant.py`): cross-sectional z-scores over the
+  single-stock universe — 12-1 momentum, 52w-high, 1m reversal, low vol,
+  earnings-day abnormal-return drift (40 sessions), net politician
+  disclosures (20 sessions) — blended abstention-aware (NaN ≠ neutral).
+  A strict IC bench (5-session horizon, one-bar lag, shuffled control,
+  train/test) labels each factor; `reversed` ones get zero weight. Cached
+  per price-history fingerprint (~1.5 s cold). `place_buy` stores the card
+  in `Decision.score_breakdown["quant"]` and `composite_score`. Tools:
+  `get_quant_scores`, `get_signal_study` (event study of LLM buys,
+  politician buys/sells by chamber and member, 13F buys vs SPY). As of
+  2026-10-19 no price factor is alive on our data — the score is a
+  recorded prior, never a gate; don't add a hard gate until the bench says
+  `alive`.
+- `price_history` keeps 520 bars (`PRICE_HISTORY_BARS`, ~2y) so 12-1
+  momentum has history to bench.
+- `bot/performance.py:risk_adjusted` — Sharpe, Sortino, max DD, Calmar,
+  beta, alpha, TE, IR vs SPY on weekday closes; in `get_performance_stats`.
+- Tests: `tests/test_core_sleeve.py`, `tests/test_quant.py` (incl. the
+  lookahead perturbation test), `tests/test_ollama_fallback.py`.
 
 ## Signal sources fed to the LLM
 

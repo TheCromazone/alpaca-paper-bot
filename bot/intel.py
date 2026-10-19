@@ -21,7 +21,7 @@ from statistics import fmean, pstdev
 from sqlalchemy import desc, or_, select
 
 from api import terminal as term
-from bot import events, metrics
+from bot import core, events, metrics
 from bot import performance as perf
 from bot import schedule as schedule_mod
 from bot.config import (
@@ -360,7 +360,10 @@ def _check(cid: str, title: str, status: str = "ok", severity: int = 0, detail: 
 def drift(now: datetime | None = None) -> dict:
     now = _utc(now)
     with SessionLocal() as s:
-        held = sorted(term._held_positions(s), key=lambda p: -(p.market_value or 0))
+        # Picks only: the core sleeve (bot/core.py) is cash-equivalent — no
+        # thesis, no horizon, no sector — so auditing it would only cry wolf.
+        held = sorted((p for p in term._held_positions(s) if not core.is_core(p.ticker)),
+                      key=lambda p: -(p.market_value or 0))
         equity, cash = term._equity_now(s, held)
         prot = term._stop_protection(s, now)
         theses: dict[str, tuple[str, datetime]] = {}

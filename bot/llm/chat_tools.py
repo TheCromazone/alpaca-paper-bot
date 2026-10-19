@@ -1014,8 +1014,26 @@ def _build() -> dict[str, ChatTool]:
         ChatTool(
             "get_performance_stats",
             "Scorecard: alpha vs SPY since inception, hit rate, profit factor, avg win/loss, best/worst "
-            "closed trades, and per-signal attribution.",
+            "closed trades, per-signal attribution, and risk-adjusted stats vs SPY (Sharpe, Sortino, "
+            "max drawdown, beta, alpha, information ratio; since inception and last 90d).",
             _NO_ARGS, _reuse("get_performance_stats"), lambda a: "Computing performance",
+        ),
+        ChatTool(
+            "get_quant_scores",
+            "Deterministic factor scorecard (momentum, 52w high, reversal, low vol, earnings drift, "
+            "politician flow) with a percentile rank across the stock universe and each factor's "
+            "measured IC on our data. Pass symbols, or none for today's top/bottom names.",
+            {"type": "object", "properties": {
+                "symbols": {"type": "array", "items": {"type": "string"}},
+                "top": {"type": "integer", "minimum": 1, "maximum": 20},
+            }},
+            _reuse("get_quant_scores"), lambda a: "Scoring factors",
+        ),
+        ChatTool(
+            "get_signal_study",
+            "Event study vs SPY: what the bot's buys, politician disclosures (by chamber and member) "
+            "and 13F increases returned 5 and 20 sessions later. Which signal sources actually work.",
+            _NO_ARGS, _reuse("get_signal_study"), lambda a: "Running the signal study",
         ),
         ChatTool(
             "get_market_regime",

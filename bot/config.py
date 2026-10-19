@@ -349,6 +349,17 @@ LLM_MAX_TOOL_ITERATIONS = 20       # runner halts a routine after this many tool
 #   any open opposite-side order on the same symbol before submitting.
 LLM_MAX_NEW_POSITIONS_PER_DAY = 2  # cap on fresh-ticker buys per day
 
+# ---------- Core sleeve (bot/core.py) ----------
+# Jun–Oct 2026 the book averaged 60–70% cash (the LLM only buys named
+# catalysts), so it captured about a third of SPY's moves: 60d to 2026-10-16
+# bot −2.4% vs SPY +3.4%. The core parks whatever the picks don't use in the
+# benchmark; picks fund themselves by selling core (bot/core.py:fund).
+# Toggle at runtime with bot_settings key "core_sleeve_enabled" ("0" = off).
+CORE_SYMBOL = "SPY"
+CORE_TARGET_INVESTED_PCT = 0.88  # core + picks; under the 90% gross cap, above the 8% cash floor
+CORE_RISK_OFF_MULT = 0.5         # risk_off regime halves the core's target
+CORE_DEADBAND_PCT = 0.01         # skip core trades smaller than 1% of equity
+
 # ---------- Risk-appetite dial (dashboard-steered) ----------
 # The dashboard exposes a 5-stop meter (-2 defensive … +2 aggressive) stored
 # in the bot_settings table. The tool layer reads it fresh per order and
@@ -404,6 +415,10 @@ LLM_WEB_SEARCH_TIMEOUT_SECONDS = 12  # HTTP timeout per search
 # session (place_buy refuses after the close anyway).
 LLM_ROUTINE_RETRY_DELAYS_SECONDS = (600, 900, 1500)
 LLM_ROUTINE_TRANSIENT_RETRIES = len(LLM_ROUTINE_RETRY_DELAYS_SECONDS)
+# Backend for a routine's last retry — and at once on a quota error, which
+# won't clear inside the retry window (2026-10-16 lost every routine to
+# Codex usage_limit_reached). Local Ollama, $0; "" disables the fallback.
+LLM_FALLBACK_PROVIDER = "ollama"
 
 # read_memory tail cap (chars). research_log.md is append-only and had grown
 # to 360 KB by 2026-07-06 — one read_memory('research_log') injected ~90k

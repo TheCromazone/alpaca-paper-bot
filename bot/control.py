@@ -53,11 +53,13 @@ def reviewing() -> bool:
 def is_agent_source(src: str | None = None) -> bool:
     """Autonomous callers PAUSE applies to. None (tests, the Desk's
     confirm-gated writes, the user's manual ticket) and approved proposals
-    (the user just said yes) are not agents."""
+    (the user just said yes) are not agents, and neither are the
+    deterministic exits (``synthetic``: stops, the midday-cut backstop) —
+    PAUSE never blocks an order that only reduces risk."""
     src = _source.get() if src is None else src
     if not src or _bypass.get():
         return False
-    return not (src in ("desk", "user") or src.startswith("proposal:"))
+    return not (src in ("desk", "user", "synthetic") or src.startswith("proposal:"))
 
 
 def is_paused() -> bool:
