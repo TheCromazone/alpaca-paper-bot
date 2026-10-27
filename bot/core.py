@@ -143,8 +143,8 @@ def rebalance() -> dict:
     if not price:
         return {"status": "no_quote", **state}
     qty = math.floor(abs(usd) / price * 1e4) / 1e4
-    if usd < 0:
-        qty = min(qty, float(core.qty))
+    if usd < 0:  # a breached cash floor with no core to sell is a no-op
+        qty = min(qty, float(core.qty)) if core else 0.0
     if qty <= 0:
         return {"status": "in_band", **state}
     side = "buy" if usd > 0 else "sell"

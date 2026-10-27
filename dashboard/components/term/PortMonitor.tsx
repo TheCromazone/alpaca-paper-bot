@@ -405,8 +405,8 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
                       {r.t}
                       {finite(r.earnIn) && r.earnIn >= -0.5 && r.earnIn <= 7 && (
                         <span
-                          className={r.earnIn <= 2 ? `pill warn ${s.chip}` : s.evt}
-                          title={`Earnings in ${r.earnIn < 1 ? "under a day" : `${Math.round(r.earnIn)} days`}${r.earnIn <= 2 ? " — inside the 2-day earnings blackout" : ""}`}
+                          className={r.earnIn <= caps.blackout ? `pill warn ${s.chip}` : s.evt}
+                          title={`Earnings in ${r.earnIn < 1 ? "under a day" : `${Math.round(r.earnIn)} days`}${r.earnIn <= caps.blackout ? ` — inside the ${caps.blackout}-day earnings blackout` : ""}`}
                         >
                           E{Math.max(0, Math.round(r.earnIn))}
                         </span>

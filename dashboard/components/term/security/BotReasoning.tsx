@@ -155,12 +155,12 @@ function useEntryGates(data: SecurityResp): { gates: Gate[]; blocked: boolean } 
       v: row ? (row.kind === "bond_etf" ? "bond ETF — avoided unless the thesis argues for it" : row.kind === "etf" ? "ETF" : "common equity") : "—",
     },
     {
-      // tools.py _check_earnings_blackout: report date within today … today+2 (whole dates).
-      ok: inDays == null ? null : !(inDays >= 0 && inDays <= 2),
+      // tools.py _check_earnings_blackout: report date within today … today+N (whole dates).
+      ok: inDays == null ? null : !(inDays >= 0 && inDays <= caps.blackout),
       k: "Earnings",
       v: next
-        ? inDays != null && inDays >= 0 && inDays <= 2
-          ? `reports ${inDays === 0 ? "today" : `in ${inDays}d`} — inside the 2-day blackout`
+        ? inDays != null && inDays >= 0 && inDays <= caps.blackout
+          ? `reports ${inDays === 0 ? "today" : `in ${inDays}d`} — inside the ${caps.blackout}-day blackout`
           : `next report in ${inDays ?? "—"}d — clear of the blackout`
         : "no report on the calendar — re-checked at order time",
     },

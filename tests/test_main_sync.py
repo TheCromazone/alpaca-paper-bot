@@ -22,6 +22,12 @@ def sells(fa):
     return [c for c in fa.calls if c[0] == "submit_market" and c[3] == "sell"]
 
 
+@pytest.fixture(autouse=True)
+def mid_session(monkeypatch):
+    """Sync tests run at any wall-clock time; act as if past 09:35 ET."""
+    monkeypatch.setattr(bot_main, "_opening_settled", lambda: True)
+
+
 @pytest.fixture
 def fa():
     f = FakeAlpaca()
@@ -56,6 +62,39 @@ def test_synthetic_stop_respects_tightened_trail(fa):
     add_position_row("AAPL", opened_days_ago=3, peak=100.0, trail_pct=0.07)
     sync(fa)
     assert len(sells(fa)) == 1
+
+
+def test_synthetic_stop_ignores_extended_hours_prints(fa, monkeypatch):
+    # A thin after-hours print must neither trigger the stop (the DAY market
+    # sell would queue and fill at the open, recovered or not) nor lift the
+    # peak the session trades against.
+    armed_drop(fa)
+    fa.is_open = False
+    sync(fa)
+    assert sells(fa) == []
+    fa.is_open = True                     # 09:30:00 sync, before the opening cross
+    monkeypatch.setattr(bot_main, "_opening_settled", lambda: False)
+    sync(fa)
+    assert sells(fa) == []
+    fa.is_open = False
+    fa.positions_list.clear()
+    fa.add_position("AAPL", qty=10, avg=95, price=130.0)
+    sync(fa)
+    assert get_position("AAPL").peak_price == 100.0
+
+
+def test_cut_backstop_and_sync_hold_the_same_exit_lock(monkeypatch):
+    held = []
+    probe = lambda *_: held.append(bot_main._EXIT_LOCK.locked())  # noqa: E731
+    monkeypatch.setattr(bot_main, "_is_trading_day", lambda: True)
+    monkeypatch.setattr(bot_main.core, "cut_losers", probe)
+    monkeypatch.setattr(bot_main.core, "rebalance", probe)
+    monkeypatch.setattr(bot_main, "_sync_account_and_positions", probe)
+    monkeypatch.setattr(bot_main, "AlpacaClient", lambda: None)
+    monkeypatch.setattr(bot_main, "_agent_tick", lambda: None)
+    bot_main.midday_cut_job()
+    bot_main.sync_account_job()
+    assert held == [True, True, True]
 
 
 def test_synthetic_stop_not_armed_for_new_position(fa):
@@ -205,6 +244,12 @@ def test_open_orders_failure_skips_stops_but_still_syncs(fa):
     row = get_position("AAPL")
     assert row.market_price == 85.0 and row.stop_order_id == "keep-me"
     assert sells(fa) == []
+
+
+def test_row_place_buy_just_created_survives_a_sync_that_predates_the_fill(fa):
+    add_position_row("AAPL", opened_days_ago=0, trail_pct=0.14)   # no live position yet
+    sync(fa)
+    assert get_position("AAPL").trail_pct == 0.14
 
 
 def test_closed_positions_removed(fa):

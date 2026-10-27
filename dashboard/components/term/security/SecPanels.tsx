@@ -10,6 +10,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import type { SecurityResp, TickerNews } from "@/lib/api";
 import { fmtBig, fmtChg, fmtET, fmtNum, tone } from "@/lib/format";
 import { Panel, Skeleton, useNow } from "../ui";
+import { useCaps } from "../useCaps";
 import { FitLines, FitList, WordClamp } from "./Fit";
 import { dayNum, daysUntil, etDate, fmtD, ymd, MONTHS } from "./util";
 import type { Profile } from "./SecurityHeader";
@@ -368,6 +369,7 @@ function quarterLabel(q: string) {
 
 export function SecEvents({ data, className = "", style }: P & { data: SecurityResp }) {
   const now = useNow(60_000);
+  const blackoutDays = useCaps().blackout;
   const { next, history } = data.earnings; // newest first
   // Surprise = actual ÷ consensus − 1 from the unrounded estimate (matches the API's figure).
   // EST shows 3 dp when it has sub-cent precision (3.142), so ACT/EST/SURPRISE reconcile by eye.
@@ -382,7 +384,7 @@ export function SecEvents({ data, className = "", style }: P & { data: SecurityR
   const zero = (maxDn / span) * 100; // % from the left where 0 sits
   const nextDay = next ? next.report_date.slice(0, 10) : null; // stored date, no tz shift
   const inDays = next && now ? daysUntil(next.report_date, now) : null;
-  const blackout = inDays != null && inDays >= 0 && inDays <= 2;
+  const blackout = inDays != null && inDays >= 0 && inDays <= blackoutDays;
   return (
     <Panel
       code="EVTS"
@@ -410,7 +412,7 @@ export function SecEvents({ data, className = "", style }: P & { data: SecurityR
             {next.time_of_day && <span className="pill">{next.time_of_day}</span>}
             {next.eps_estimate != null && <span className="num" style={{ fontSize: 10.5, color: "var(--ink-2)" }}>est {fmtNum(next.eps_estimate)}</span>}
             {inDays != null && (
-              <span className={`pill ${blackout ? "warn" : ""}`} style={{ marginLeft: "auto" }} title={blackout ? "Inside the bot's 2-day earnings blackout — no new buys" : undefined}>
+              <span className={`pill ${blackout ? "warn" : ""}`} style={{ marginLeft: "auto" }} title={blackout ? `Inside the bot's ${blackoutDays}-day earnings blackout — no new buys` : undefined}>
                 {inDays <= 0 ? "today" : `T−${inDays}d`}
                 {blackout ? " · blackout" : ""}
               </span>

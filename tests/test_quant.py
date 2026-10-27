@@ -63,6 +63,9 @@ def test_bench_labels_a_predictive_factor_alive_and_its_mirror_reversed():
     out = quant.bench({"good": good, "bad": -good}, close)
     assert out["good"]["label"] == "alive" and out["good"]["ic"] > 0.5
     assert out["bad"]["label"] == "reversed"
+    # Minimum detectable IC (t = 2 on this many samples): what "dead" can't rule out.
+    ic_sd = out["good"]["mde_ic"] * np.sqrt(out["good"]["n"]) / 2
+    assert 0 < out["good"]["mde_ic"] < out["good"]["ic"] and ic_sd < 1
     assert quant.live_weights({"mom_12_1": {"label": "reversed"}})["mom_12_1"] == 0.0
 
 

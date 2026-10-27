@@ -189,6 +189,10 @@ def bench(z: dict[str, pd.DataFrame], close: pd.DataFrame,
                     for _ in range(seeds)]
             alpha = ic - pd.concat(ctrl, axis=1).mean(axis=1)
             half = n // 2
+            # Smallest mean IC this sample could call significant (t = 2):
+            # ~0.03 on two years of our ~90 names, about where real large-cap
+            # factors sit, so "dead" usually means unresolved, not refuted.
+            rec["mde_ic"] = round(2 * float(ic.std()) / math.sqrt(n), 4)
             rec.update(t=_round(_t(ic)), pos_ratio=round(float((ic > 0).mean()), 3),
                        alpha_t=_round(_t(alpha)), train_t=_round(_t(ic.iloc[:half])),
                        test_t=_round(_t(ic.iloc[half:])))

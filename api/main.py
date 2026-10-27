@@ -49,6 +49,7 @@ from bot.db import (
 )
 from bot.llm import chat_agent, ollama_client
 from bot.llm import memory as llm_memory
+from bot.llm.tools import EARNINGS_BLACKOUT_DAYS
 from bot.risk import RISK_APPETITE_KEY, appetite_profile
 from bot.manual_trade import ManualTradeError, manual_trade
 from bot.performance import (
@@ -172,6 +173,7 @@ def risk_limits() -> dict:
         "max_gross_exposure_pct": LLM_MAX_GROSS_EXPOSURE_PCT,
         "min_cash_reserve_pct": LLM_MIN_CASH_RESERVE_PCT,
         "max_sector_exposure_pct": LLM_MAX_SECTOR_EXPOSURE_PCT,
+        "earnings_blackout_days": EARNINGS_BLACKOUT_DAYS,
     }
 
 
@@ -190,6 +192,7 @@ def _appetite_payload() -> dict:
             "max_new_per_day": profile["max_new_per_day"],
             "trailing_stop_pct": profile["trailing_stop_pct"],
             "midday_cut_pct": profile["midday_cut_pct"],
+            "picks_max_pct": profile["picks_max_pct"],
         },
         "updated_at": _iso_utc(row.updated_at) if row else None,
     }

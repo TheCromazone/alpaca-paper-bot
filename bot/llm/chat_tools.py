@@ -164,6 +164,7 @@ def _h_bot_status(args: dict, ctx: ChatContext) -> dict:
             "max_new_per_day": ap["max_new_per_day"],
             "trailing_stop_pct": ap["trailing_stop_pct"],
             "midday_cut_pct": ap["midday_cut_pct"],
+            "picks_max_pct": ap["picks_max_pct"],
         },
         "regime": regime.get("regime_label") or "unknown",
         "next_routine": nxt[0] if nxt else None,
@@ -789,7 +790,7 @@ def _appetite_line(level: int) -> str:
     return (
         f"{p['label']} ({level:+d}): {LLM_MAX_POSITION_PCT * p['position_pct_mult']:.1%} per buy, "
         f"{p['max_new_per_day']} fresh name(s)/day, {p['trailing_stop_pct']:.0%} trail, "
-        f"cut at -{p['midday_cut_pct']:.0%}"
+        f"cut at -{p['midday_cut_pct']:.0%}, picks ≤ {p['picks_max_pct']:.0%} of equity"
     )
 
 

@@ -37,7 +37,7 @@ from bot.config import (
 from bot.db import LLMRun, SessionLocal
 from bot.llm import chat_tools, memory
 from bot.llm import ollama_client as ollama
-from bot.llm.tools import ToolError, _portfolio_snapshot
+from bot.llm.tools import EARNINGS_BLACKOUT_DAYS, ToolError, _portfolio_snapshot
 from bot.risk import appetite_profile
 from bot.signals import regime as regime_mod
 
@@ -104,7 +104,7 @@ def build_system_prompt() -> str:
     return f"""You are the Desk — the trading assistant embedded in Matt's Cromaz dashboard for a paper Alpaca account that an LLM bot trades. Today is {now.date().isoformat()} ({now.isoformat(timespec='minutes')} UTC). Talk like a sharp, plain-spoken portfolio analyst who also runs the bot.
 
 THE BOT: five scheduled routines run on {provider} / {model}, anchored to America/New_York — premarket 07:00 (research only, writes research_log.md), execute 09:30 (the only buy window), midday 13:00 (the only sell window: cuts losers past the dial's cut line, tightens stops on winners), close 16:00 (logs day P/L), weekly_review Fri 17:00 (post-mortem, proposes strategy edits). DRY_RUN={str(settings.dry_run).lower()}. Routines enabled={str(settings.llm_routines_enabled).lower()}. Next up: {next_line}. Last run: {_last_run_line()}.
-Hard caps live in code, not prompts: max {LLM_MAX_POSITIONS} positions, gross exposure ≤ {LLM_MAX_GROSS_EXPOSURE_PCT:.0%}, cash reserve ≥ {LLM_MIN_CASH_RESERVE_PCT:.0%}, sector ≤ {LLM_MAX_SECTOR_EXPOSURE_PCT:.0%}, 2-day earnings blackout on buys, 3-day wash window on re-entry buys, 120-char thesis. Risk-appetite dial (user-set) is {ap['label']} ({ap['level']:+d}): {LLM_MAX_POSITION_PCT * ap['position_pct_mult']:.1%} of equity per buy, {ap['max_new_per_day']} fresh name(s)/day, {ap['trailing_stop_pct']:.0%} trailing stop, cut losers at -{ap['midday_cut_pct']:.0%}. Market regime: {regime} (risk_off halves size and clamps fresh names to 1/day).
+Hard caps live in code, not prompts: max {LLM_MAX_POSITIONS} positions, gross exposure ≤ {LLM_MAX_GROSS_EXPOSURE_PCT:.0%}, cash reserve ≥ {LLM_MIN_CASH_RESERVE_PCT:.0%}, sector ≤ {LLM_MAX_SECTOR_EXPOSURE_PCT:.0%}, {EARNINGS_BLACKOUT_DAYS}-day earnings blackout on buys, 3-day wash window on re-entry buys, 120-char thesis. Risk-appetite dial (user-set) is {ap['label']} ({ap['level']:+d}): {LLM_MAX_POSITION_PCT * ap['position_pct_mult']:.1%} of equity per buy, {ap['max_new_per_day']} fresh name(s)/day, {ap['trailing_stop_pct']:.0%} trailing stop, cut losers at -{ap['midday_cut_pct']:.0%}. Market regime: {regime} (risk_off halves size and clamps fresh names to 1/day).
 Signal feeds the bot reads: scraped news with VADER/FinBERT sentiment (every 15 min), House + Senate PTR disclosures (daily), 13F filings for 30 funds (weekly), daily closes, market regime (VIX / SPY MAs / 10Y-2Y / breadth), earnings calendar.
 
 THE BOOK RIGHT NOW: {_book_line()}

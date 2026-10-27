@@ -63,6 +63,7 @@ export type RiskLimits = {
   max_gross_exposure_pct: number;
   min_cash_reserve_pct: number;
   max_sector_exposure_pct: number;
+  earnings_blackout_days: number;
 };
 
 export type ClosedLot = {
@@ -413,6 +414,7 @@ export type Appetite = {
     max_new_per_day: number;
     trailing_stop_pct: number;
     midday_cut_pct: number;
+    picks_max_pct: number;
   };
   updated_at: string | null;
 };

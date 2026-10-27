@@ -12,9 +12,9 @@ import { fmtSignedUSD, fmtUSD, fmtDay, tone } from "@/lib/format";
 import { intel, REFRESH, pp, fmtPP, dayKey, type Digest } from "@/lib/intelLab";
 import { Chg, Empty, Panel, Skeleton } from "@/components/term/ui";
 import { Tkr } from "@/components/term/feedKit";
+import { useCaps } from "@/components/term/useCaps";
 import s from "./intel.module.css";
 
-const BLACKOUT_DAYS = 2; // tools.py earnings buy blackout
 
 function session(tod: string | null) {
   const t = (tod ?? "").toLowerCase();
@@ -61,6 +61,7 @@ export function DigestPanel({ className = "", style, compact = false }: { classN
 }
 
 function DigestBody({ d, compact }: { d: Digest; compact: boolean }) {
+  const BLACKOUT_DAYS = useCaps().blackout; // tools.py earnings buy blackout
   // compact (Launchpad) drops the bullets: the figures above already say them
   const bullets = compact ? [] : d.bullets;
   const upcoming = [...d.upcoming].sort((a, b) => a.days - b.days);

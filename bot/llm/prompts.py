@@ -30,7 +30,8 @@ Market regime: {regime_label}{regime_detail}
 Risk-appetite dial (user-set): {appetite_label} ({appetite_level:+d}). Today's
 handler-enforced caps: {appetite_pct:.1%} of equity per buy, {appetite_new_names}
 fresh name(s)/day, {appetite_trail:.0%} auto trailing stop, cut losers at
--{appetite_cut:.0%} from cost. {appetite_stance}
+-{appetite_cut:.0%} from cost, all picks together ≤ {appetite_picks:.0%} of equity
+(the rest is the SPY core). {appetite_stance}
 {core_line}
 Use the tools provided to read memory, research the market, and execute trades.
 Never fabricate prices or positions — always use a tool to look them up. The
@@ -128,7 +129,10 @@ Do the following in order:
    thesis). The dial's trailing stop (see today's caps above) is attached
    automatically. Handler-enforced hard rules: in a risk_off regime the
    per-buy cap halves and only 1 fresh name/day is allowed; buys are
-   rejected within 2 days of the symbol's earnings report; a name more
+   rejected within 7 calendar days of the symbol's earnings report (a
+   pre-print "earnings catalyst" entry earned nothing vs SPY on our data,
+   at much higher variance); all picks together are capped by the pick
+   budget in today's caps; a name more
    volatile than 35% annualized, or moving with the book you hold, gets a
    smaller cap (review_buy's size_note / max_notional says how much), so
    size to max_notional. If place_buy returns is_error=true, read the reason and move on
@@ -298,6 +302,7 @@ def build_system_messages(
         appetite_new_names=appetite["max_new_per_day"],
         appetite_trail=appetite["trailing_stop_pct"],
         appetite_cut=appetite["midday_cut_pct"],
+        appetite_picks=appetite["picks_max_pct"],
         appetite_stance=appetite["stance"],
         core_line=core_line,
     )

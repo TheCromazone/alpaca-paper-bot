@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import signal
 import sys
+import threading
 import time
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, time as dtime, timezone, timedelta
+from zoneinfo import ZoneInfo
 
 import pandas_market_calendars as mcal
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -161,6 +163,13 @@ _EXITING_ORDER_TYPES = {"market", "stop", "stop_limit", "trailing_stop"}
 
 
 _remaining_qty = remaining_qty  # unfilled qty of an open-order dict
+ET = ZoneInfo("America/New_York")
+
+
+def _opening_settled() -> bool:
+    """False for the first 5 min of the session: the 09:30:00 sync reads
+    marks before the opening cross prints."""
+    return datetime.now(ET).time() >= dtime(9, 35)
 
 
 def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
@@ -180,6 +189,17 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
         ))
 
     live_positions = {p.symbol: p for p in alpaca.positions()}
+    # Peaks and synthetic stops trade regular-session prices only: the sync
+    # runs 24/7 and Alpaca marks positions on thin extended-hours prints, so
+    # an after-hours spike lifted the peak and an after-hours dip queued a
+    # DAY market sell that filled at the open whether or not it recovered.
+    # An after-hours gap is still sold, by the first in-session sync.
+    try:
+        in_session = alpaca.market_is_open()
+    except Exception as exc:
+        logger.warning("sync: market clock failed, treating as in session: {}", exc)
+        in_session = True
+    in_session = in_session and _opening_settled()
 
     # Open orders, fetched once per sync. Used to (a) reconcile which
     # positions really have a live broker-side trailing stop and (b) keep
@@ -220,7 +240,7 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
                 row.market_price = lp.market_price
                 row.market_value = lp.market_value
                 row.unrealized_pnl = lp.unrealized_pl
-                if lp.market_price > (row.peak_price or 0):
+                if in_session and lp.market_price > (row.peak_price or 0):
                     row.peak_price = lp.market_price
                 row.updated_at = datetime.now(timezone.utc)
 
@@ -268,6 +288,7 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
             trail = row.trail_pct or LLM_TRAILING_STOP_PCT
             if (
                 not settings.dry_run
+                and in_session
                 and not core.is_core(sym)  # the benchmark sleeve carries no stop
                 and not row.stop_order_id
                 and lp.market_price > 0
@@ -283,9 +304,13 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
                     (sym, float(lp.qty or 0), float(row.peak_price or 0), float(lp.market_price), trail)
                 )
         # Remove rows that Alpaca no longer reports (fully closed positions).
-        for sym in list(existing.keys()):
-            if sym not in live_positions:
-                s.delete(existing[sym])
+        # A row place_buy created minutes ago can predate its fill in this
+        # snapshot; deleting it would drop the trail recorded at buy time.
+        now = datetime.now(timezone.utc)
+        for sym, row in existing.items():
+            opened = row.opened_at if row.opened_at.tzinfo else row.opened_at.replace(tzinfo=timezone.utc)
+            if sym not in live_positions and (now - opened).total_seconds() > 600:
+                s.delete(row)
 
     # Fire any synthetic-stop sells outside the DB transaction.
     for sym, qty, peak, mkt, trail in synthetic_sells:
@@ -572,14 +597,22 @@ def core_rebalance_job() -> None:
     _log_job("core_rebalance", core.rebalance)
 
 
+# The 14:15 cut backstop and the 5-min sync's synthetic stop both sell from a
+# snapshot read at their start, and both fire at 14:15: run concurrently, a
+# name past both lines was sold twice (a short on whole shares). Serialized,
+# the later one sees the earlier one's sell as an exit already working.
+_EXIT_LOCK = threading.Lock()
+
+
 def midday_cut_job() -> None:
     """Deterministic backstop for the midday cut, after the routine and its
     retries have had their turn; then re-park the proceeds in the core."""
     if not _is_trading_day():
         _skip_job("midday_cut", "NYSE holiday — market closed today")
         return
-    _log_job("midday_cut", core.cut_losers)
-    _log_job("core_rebalance", core.rebalance)
+    with _EXIT_LOCK:
+        _log_job("midday_cut", core.cut_losers)
+        _log_job("core_rebalance", core.rebalance)
 
 
 def sync_account_job() -> None:
@@ -590,7 +623,13 @@ def sync_account_job() -> None:
     of the LLM routines, so PortfolioSnapshot history keeps rolling and the
     /positions DB-fallback stays warm.
     """
-    _log_job("sync_account", lambda: _sync_account_and_positions(AlpacaClient()))
+    # Bounded wait: a slow cut must not switch the synthetic stops off.
+    got = _EXIT_LOCK.acquire(timeout=120)
+    try:
+        _log_job("sync_account", lambda: _sync_account_and_positions(AlpacaClient()))
+    finally:
+        if got:
+            _EXIT_LOCK.release()
     _agent_tick()
 
 

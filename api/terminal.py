@@ -58,6 +58,7 @@ from bot.db import (
     Trade,
 )
 from bot import core
+from bot.llm.tools import EARNINGS_BLACKOUT_DAYS
 from bot.risk import appetite_profile
 
 router = APIRouter(prefix="/terminal", tags=["terminal"])
@@ -1279,11 +1280,12 @@ def brief() -> dict:
             continue
         when = rd.strftime("%a %b %d")
         tod = {"bmo": " pre-mkt", "amc": " after close"}.get((e.time_of_day or "").lower(), "")
-        tone = "warn" if dd <= 2 else "info"
+        inside = dd <= EARNINGS_BLACKOUT_DAYS
+        tone = "warn" if inside else "info"
         add("catalyst", tone,
             f"{e.ticker} reports {when}{tod}" + (f" (est EPS ${e.eps_estimate:.2f})" if e.eps_estimate is not None else "")
-            + (" — inside the 2-day blackout, no adds." if dd <= 2 else "."), e.ticker,
-            severity=1 if dd <= 2 else 0, at=rd)
+            + (f" — inside the {EARNINGS_BLACKOUT_DAYS}-day blackout, no adds." if inside else "."), e.ticker,
+            severity=1 if inside else 0, at=rd)
 
     # --- macro -----------------------------------------------------------
     if regime:

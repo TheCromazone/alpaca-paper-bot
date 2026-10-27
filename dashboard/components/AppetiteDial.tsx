@@ -41,6 +41,7 @@ export function AppetiteDial({ className = "", style }: { className?: string; st
         ["Fresh names", `${eff.max_new_per_day}`, "per day"],
         ["Trail stop", `${(eff.trailing_stop_pct * 100).toFixed(0)}%`, "auto-attached"],
         ["Midday cut", `−${(eff.midday_cut_pct * 100).toFixed(0)}%`, "from cost"],
+        ["Pick budget", `${(eff.picks_max_pct * 100).toFixed(0)}%`, "of equity, all picks"],
       ]
     : [];
 

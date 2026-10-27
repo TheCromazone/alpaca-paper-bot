@@ -7,6 +7,7 @@ import { pct } from "./agent/shared";
 import { fmtChg, fmtNum, fmtPx, fmtUSD, tone } from "@/lib/format";
 import { RangeBar, marketSession, useNow } from "./term/ui";
 import { sectorName } from "./term/RiskPanel";
+import { useCaps } from "./term/useCaps";
 import s from "./ManualTradePanel.module.css";
 
 /**
@@ -106,13 +107,14 @@ export function ManualTradePanel({ className = "", style }: { className?: string
   const mon = symU && monResp?.rows[0]?.ticker === symU ? monResp.rows[0] : null;
   const { data: earnings } = useQuery({ queryKey: ["earnings", 60], queryFn: () => api.earnings(60), staleTime: 300_000, refetchInterval: 600_000 });
   const now = useNow(30_000);
+  const { blackout: blackoutDays } = useCaps();
   const session = marketSession(now);
   const mktOpen = session.label === "Open";
   const needsQueue = !!now && !mktOpen && !allowAfterHours;
   const sideLit = sideChosen || !!symU;
   const earn = symU ? earnings?.find((e) => e.ticker === symU) ?? null : null;
   const earnDays = earn && now ? daysUntil(earn.report_date, now) : null;
-  const blackout = earnDays != null && earnDays <= 2;
+  const blackout = earnDays != null && earnDays <= blackoutDays;
   const quote1d = mon?.chg_1d ?? quote?.chg_1d ?? null;
   const fromHi = mon?.last != null && mon.hi_52w ? mon.last / mon.hi_52w - 1 : null;
   const heldList = useMemo(() => [...(positions ?? [])].sort((a, b) => b.market_value - a.market_value), [positions]);
@@ -531,7 +533,7 @@ export function ManualTradePanel({ className = "", style }: { className?: string
                     {overFivePct
                       ? "▲ above the 5% per-position cap"
                       : blackout && side === "buy"
-                        ? `▲ earnings in ${earnDays}d — inside the bot's 2-day blackout`
+                        ? `▲ earnings in ${earnDays}d — inside the bot's ${blackoutDays}-day blackout`
                         : "outside tracked universe — priced by the API at submit"}
                   </div>
                 )}

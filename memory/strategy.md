@@ -40,7 +40,9 @@ Hard invariants the dial never moves:
 - Gross exposure ≤ 90% of equity, cash reserve ≥ 8% of equity, any one
   sector ≤ 25% of equity — checked on the post-trade book, so a buy that
   *would* breach is refused up front.
-- Buys are rejected within 2 days of the symbol's earnings report.
+- Buys are rejected within 7 calendar days of the symbol's earnings report
+  (widened from 2 on 2026-10-26: pre-print entries earned nothing vs SPY on
+  our data, at much higher variance).
 - Thesis string ≥ 120 chars required on every buy/sell. Must follow the
   5-field structure in `playbook.md` §1 (one-line catalyst, why-mispriced,
   variant view, datable catalyst, key risk). Read the playbook the first

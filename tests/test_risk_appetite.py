@@ -21,14 +21,17 @@ def test_profiles_cover_all_five_levels_with_required_keys():
     assert set(LLM_RISK_APPETITE_PROFILES) == {-2, -1, 0, 1, 2}
     for profile in LLM_RISK_APPETITE_PROFILES.values():
         assert {"label", "position_pct_mult", "max_new_per_day",
-                "trailing_stop_pct", "midday_cut_pct", "stance"} <= set(profile)
+                "trailing_stop_pct", "midday_cut_pct", "picks_max_pct", "stance"} <= set(profile)
 
 
 def test_caps_scale_monotonically_with_appetite():
     mults = [LLM_RISK_APPETITE_PROFILES[l]["position_pct_mult"] for l in (-2, -1, 0, 1, 2)]
     names = [LLM_RISK_APPETITE_PROFILES[l]["max_new_per_day"] for l in (-2, -1, 0, 1, 2)]
+    picks = [LLM_RISK_APPETITE_PROFILES[l]["picks_max_pct"] for l in (-2, -1, 0, 1, 2)]
     assert mults == sorted(mults)
     assert names == sorted(names)
+    # The pick budget must leave the core room even fully aggressive.
+    assert picks == sorted(picks) and picks[-1] < 0.88
     # Neutral is exactly the historical baseline.
     assert LLM_RISK_APPETITE_PROFILES[0]["position_pct_mult"] == 1.0
     assert LLM_RISK_APPETITE_PROFILES[0]["max_new_per_day"] == 2

@@ -369,24 +369,30 @@ CORE_DEPLOYED_ON = "2026-10-19"  # first session of core + quant; perf stats mea
 # window, earnings blackout, thesis minimum. risk_off regime still composes
 # on top (halves size, clamps fresh names to 1/day) — the dial can't
 # override the regime brake.
+# picks_max_pct: the most of equity all non-core holdings (held + unfilled
+# buys + the new order) may reach; the rest stays in the SPY core. LLM picks
+# show no edge vs SPY (signal_study llm_buys 20d t=0.5) and lost ≈$3.5k from
+# the 2026-06-02 peak to 10-26 while SPY rose 0.8%; at +2 they displaced the
+# core from 35% to 13% of equity in five sessions. Raise only once the event
+# study turns significant.
 LLM_RISK_APPETITE_PROFILES: dict[int, dict] = {
     -2: {"label": "defensive",  "position_pct_mult": 0.50, "max_new_per_day": 1,
-         "trailing_stop_pct": 0.07, "midday_cut_pct": 0.05,
+         "trailing_stop_pct": 0.07, "midday_cut_pct": 0.05, "picks_max_pct": 0.20,
          "stance": ("Preserve capital. Pass on marginal ideas, prefer trimming "
                     "losers, and only exceptional setups deserve new money.")},
     -1: {"label": "cautious",   "position_pct_mult": 0.75, "max_new_per_day": 1,
-         "trailing_stop_pct": 0.08, "midday_cut_pct": 0.06,
+         "trailing_stop_pct": 0.08, "midday_cut_pct": 0.06, "picks_max_pct": 0.30,
          "stance": ("Lean conservative: fewer, higher-conviction names; cut "
                     "losers early and skip speculative catalysts.")},
      0: {"label": "neutral",    "position_pct_mult": 1.00, "max_new_per_day": 2,
-         "trailing_stop_pct": 0.10, "midday_cut_pct": 0.07,
+         "trailing_stop_pct": 0.10, "midday_cut_pct": 0.07, "picks_max_pct": 0.40,
          "stance": "Standard playbook discipline applies."},
      1: {"label": "assertive",  "position_pct_mult": 1.30, "max_new_per_day": 3,
-         "trailing_stop_pct": 0.12, "midday_cut_pct": 0.09,
+         "trailing_stop_pct": 0.12, "midday_cut_pct": 0.09, "picks_max_pct": 0.50,
          "stance": ("Lean aggressive: take good setups at full size and use "
                     "the daily fresh-name budget when theses are independent.")},
      2: {"label": "aggressive", "position_pct_mult": 1.60, "max_new_per_day": 4,
-         "trailing_stop_pct": 0.14, "midday_cut_pct": 0.10,
+         "trailing_stop_pct": 0.14, "midday_cut_pct": 0.10, "picks_max_pct": 0.60,
          "stance": ("Maximize participation: use the full name budget and size "
                     "caps on your best ideas; momentum and catalyst trades "
                     "encouraged, accept higher volatility.")},

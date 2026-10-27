@@ -3,7 +3,7 @@
 The LLM *proposes* via tool calls; handlers here *verify and execute*. Every
 hard cap (5% size — halved to 2.5% plus a 1-fresh-name/day limit when the
 regime is risk_off, 25-position count, 10% trailing stop, 3-day wash
-window, 2-day earnings blackout on buys, 120-char thesis minimum) is
+window, 7-day earnings blackout on buys, 120-char thesis minimum) is
 enforced here in code, never in prompts. Prompt constraints are
 best-effort guidance; these are guarantees. (The 7% midday cut is a
 prompt instruction — no handler forces it.)
@@ -178,6 +178,7 @@ def _buys_today() -> tuple[set[str], set[str]]:
             select(Trade.ticker)
             .where(Trade.side == "buy")
             .where(Trade.submitted_at >= today_start)
+            .where(Trade.ticker != core.CORE_SYMBOL)  # the core's own buys aren't fresh picks
         ).all())
         if not bought_today:
             return set(), set()
@@ -334,7 +335,11 @@ def _current_regime_label() -> str | None:
     return (snap or {}).get("regime_label")
 
 
-EARNINGS_BLACKOUT_DAYS = 2
+# 7 calendar days = at least 5 sessions before any report. On our universe
+# (162 reports, docs/research/2026-10-26-qa-performance-sweep.md) a buy 3-5
+# sessions before the reaction day earned nothing vs SPY (mean -0.6..+0.4%,
+# |t|<1.6) at 1.4-1.6x the volatility of the same hold without a print.
+EARNINGS_BLACKOUT_DAYS = 7
 
 
 def _check_earnings_blackout(symbol: str, days: int = EARNINGS_BLACKOUT_DAYS) -> None:
@@ -674,6 +679,8 @@ def _h_set_trailing_stop(args: dict) -> dict:
             f"{LLM_TRAILING_STOP_MAX}]"
         )
     _guard_pause("set_trailing_stop")
+    if core.is_core(symbol) and control.is_agent_source():
+        raise ToolError(f"{symbol} is the core sleeve; it carries no stop by design (bot/core.py)")
     c = _alpaca()
     snap = _portfolio_snapshot(c)
     pos = next((p for p in snap["positions"] if p["ticker"] == symbol), None)
@@ -955,7 +962,7 @@ def _h_place_buy(args: dict) -> dict:
         raise ToolError("market is closed; buys can only be placed during regular session")
 
     # Earnings blackout — no new money into a name reporting within the next
-    # 2 calendar days. Binary-event roulette isn't the strategy.
+    # EARNINGS_BLACKOUT_DAYS calendar days. Binary-event roulette isn't the strategy.
     _check_earnings_blackout(symbol)
 
     # Re-query portfolio *right now* to avoid stale-local caps.
@@ -1068,6 +1075,30 @@ def _h_place_buy(args: dict) -> dict:
     if not assessment.allowed:
         raise ToolError("; ".join(assessment.violations))
 
+    # Pick budget (core-satellite): every non-core holding, unfilled buys
+    # and this order may reach at most the dial's share of equity; the rest
+    # stays in the SPY core (config: picks_max_pct and the evidence for it).
+    # ponytail: an unfilled buy on another name with no live quote counts at
+    # its notional only (qty-sized market orders fill in seconds).
+    # Core off = the pre-core book (idle cash), so no budget either.
+    others = [k for k in pending if k != symbol]
+    try:
+        other_px = c.latest_quotes(others) if others else {}
+    except Exception as exc:  # a data-API hiccup must not fail the routine
+        logger.warning("place_buy {}: quotes for unfilled buys unavailable: {}", symbol, exc)
+        other_px = {}
+    picks_post = (sum(p["market_value"] for p in held.values()) + pending_notional + notional
+                  + sum(v["notional"] + v["qty"] * other_px.get(k, 0.0)
+                        for k, v in pending.items() if k != symbol))
+    picks_budget = equity * appetite["picks_max_pct"]
+    if core.enabled() and picks_post > picks_budget + 0.01:
+        raise ToolError(
+            f"pick budget: picks would reach ${picks_post:,.0f} ({picks_post / equity:.0%} of "
+            f"equity) incl. this order, over the {appetite['picks_max_pct']:.0%} budget at "
+            f"appetite {appetite['label']} ({appetite['level']:+d}); the rest of the book stays "
+            "in the SPY core. Trim or sell a pick first, or skip."
+        )
+
     # Daily fresh-name cap. After last week's quant strategy did 579 trades
     # in 8 days on 3 tickers, we're forcing patience: at most N truly new
     # tickers per day, regardless of conviction. Adds (top-ups) don't count.
@@ -1133,6 +1164,7 @@ def _h_place_buy(args: dict) -> dict:
         "post_gross_exposure_pct": round(assessment.post_gross_exposure_pct, 4),
         "post_cash_reserve_pct": round(assessment.post_cash_reserve_pct, 4),
         "post_sector_exposure_pct": round(assessment.post_sector_exposure_pct, 4),
+        "post_picks_pct": round(picks_post / equity, 4), "picks_budget_pct": appetite["picks_max_pct"],
         "trail_pct": trail, "stop_price": round(mid * (1 - trail), 2),
         "cut_pct": cut, "cut_price": round(mid * (1 - cut), 2),
         # What-if (thinkorswim Analyze): P/L of this buy at each level.
@@ -1231,12 +1263,17 @@ def _h_place_buy(args: dict) -> dict:
         ))
         # Live only: a DRY-STOP id on a real position's row would disarm the
         # synthetic engine (and be "cancelled" at Alpaca) once DRY_RUN is
-        # lifted. New names get their stop id adopted by the 5-min sync.
-        pos_row = s.get(Position, symbol)
-        if pos_row is not None and not settings.dry_run:
+        # lifted. A fresh name has no row until the 5-min sync, so create it
+        # here: skipping it dropped the dial's trail, and the synthetic stop
+        # ran every new buy at the 10% default (14% intended at +2, 7% at -2).
+        # ponytail: a parent still unfilled at the next sync loses the row
+        # (sync deletes names Alpaca doesn't report); fine for market orders.
+        if not settings.dry_run:
+            pos_row = _position_row(s, symbol, {
+                "qty": qty, "avg_cost": mid, "market_price": mid,
+                "market_value": qty * mid, "unrealized_pnl": 0.0,
+            })
             pos_row.stop_order_id = stop_id
-            # Record the trail so the synthetic-stop engine honors it
-            # instead of the 10% default when the broker stop fails.
             pos_row.trail_pct = trail
 
     _append_trade_log(
@@ -1791,7 +1828,7 @@ def _build_registry() -> dict[str, ToolSpec]:
                     "and the auto-attached trailing stop scale with the "
                     "user's risk-appetite dial (see system prompt for "
                     "today's numbers). Hard rules regardless of dial: "
-                    "25-position max, wash-trade window, 2-day earnings "
+                    f"25-position max, wash-trade window, {EARNINGS_BLACKOUT_DAYS}-day earnings "
                     "blackout, and a risk_off regime halves the size cap "
                     "and clamps fresh names to 1/day. Thesis must be "
                     f"≥{LLM_MIN_THESIS_CHARS} chars."

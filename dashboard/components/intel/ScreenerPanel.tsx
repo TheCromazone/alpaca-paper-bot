@@ -14,6 +14,7 @@ import { fmtNum, fmtPx } from "@/lib/format";
 import { intel, REFRESH, pp, SCREEN_OPS, type Metric, type ScreenOp, type ScreenReq, type ScreenResp } from "@/lib/intelLab";
 import { Bar, Chg, Empty, Panel, Seg } from "@/components/term/ui";
 import { SentBar, useHeld } from "@/components/term/feedKit";
+import { useCaps } from "@/components/term/useCaps";
 import s from "./intel.module.css";
 
 type FRow = { metric: string; op: ScreenOp; value: string };
@@ -78,6 +79,7 @@ const num = (v: string) => (v.trim() === "" ? NaN : Number(v.replace("−", "-")
 export function ScreenerPanel({ className = "", style }: { className?: string; style?: CSSProperties }) {
   const router = useRouter();
   const held = useHeld();
+  const blackoutDays = useCaps().blackout;
   const cat = useQuery({ queryKey: ["rules", "metrics"], queryFn: intel.metrics, refetchInterval: REFRESH.metrics, retry: 1 });
   const metrics = (cat.data?.metrics ?? FALLBACK).filter((m) => m.scope === "symbol");
   const label = (id: string) => metrics.find((m) => m.id === id)?.label ?? id;
@@ -182,7 +184,7 @@ export function ScreenerPanel({ className = "", style }: { className?: string; s
                 {r.earnings_in_days == null ? (
                   <span className="dim">—</span>
                 ) : (
-                  <span className={r.earnings_in_days >= 0 && r.earnings_in_days <= 2 ? "warn" : undefined}>{r.earnings_in_days}d</span>
+                  <span className={r.earnings_in_days >= 0 && r.earnings_in_days <= blackoutDays ? "warn" : undefined}>{r.earnings_in_days}d</span>
                 )}
               </td>
               <td className="txt">

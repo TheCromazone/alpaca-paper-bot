@@ -19,7 +19,6 @@ import s from "./RiskPanel.module.css";
 import { useCaps } from "./useCaps";
 
 const SECTOR_CAP = 0.25;
-const BLACKOUT_DAYS = 2;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-06-12" → "Jun 12" (no timezone shift). */
@@ -198,6 +197,7 @@ function RailKey() {
 }
 
 function Ern({ g }: { g: RiskGuard }) {
+  const BLACKOUT_DAYS = useCaps().blackout;
   if (g.earnings_in_days == null) return <span style={{ color: "var(--ink-4)" }}>—</span>;
   const days = Math.max(0, Math.ceil(g.earnings_in_days));
   const blackout = days <= BLACKOUT_DAYS;
@@ -205,7 +205,7 @@ function Ern({ g }: { g: RiskGuard }) {
     <span
       className={s.ern}
       data-blackout={blackout || undefined}
-      title={`Earnings ${fmtD(g.earnings_at)}${blackout ? " — inside the 2-day blackout: no new buys" : ""}`}
+      title={`Earnings ${fmtD(g.earnings_at)}${blackout ? ` — inside the ${BLACKOUT_DAYS}-day blackout: no new buys` : ""}`}
       style={{ color: blackout ? undefined : "var(--ink-2)" }}
     >
       {days}d
@@ -388,6 +388,7 @@ function StopNote({ d }: { d: RiskResp }) {
 const ENF_TEXT = { broker: "broker", synthetic: "sync job", none: "none" } as const;
 
 function GuardTable({ d, page }: { d: RiskResp; page: boolean }) {
+  const BLACKOUT_DAYS = useCaps().blackout;
   const guards = useMemo(() => [...d.guards].sort((a, b) => minDist(a) - minDist(b)), [d.guards]);
   const wt = useMemo(() => new Map(d.weights.map((w) => [w.ticker, w.weight])), [d.weights]);
   const railW = page ? 200 : 160;
@@ -415,7 +416,7 @@ function GuardTable({ d, page }: { d: RiskResp; page: boolean }) {
               Exit by
             </th>
           )}
-          <th title="Days to next earnings report (≤2 = blackout)">Ern</th>
+          <th title={`Days to next earnings report (≤${BLACKOUT_DAYS} = blackout)`}>Ern</th>
           <th title="Weight of equity">Wt</th>
         </tr>
       </thead>
@@ -486,6 +487,7 @@ export function RiskPanel({
   const page = variant === "page";
   const caps = useCaps();
   const { data, isLoading, isError } = useRisk();
+  const BLACKOUT_DAYS = useCaps().blackout;
   const x = useMemo(() => (data ? derive(data) : null), [data]);
   const defs = data && x ? statDefs(data, x) : null;
   // Badges count ROWS by their binding guard: breached = through it; within
