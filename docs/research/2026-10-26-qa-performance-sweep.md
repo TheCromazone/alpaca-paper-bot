@@ -128,7 +128,7 @@ does not touch these holdings.
 | `pytest -q` | 437 passed | 454 passed |
 | `npm run lint` | clean | clean |
 | `tsc --noEmit` | — | clean |
-| Playwright `test:e2e` (live stack :3001) | 41/41 passed | see §7 |
+| Playwright `test:e2e` (live stack :3001) | 41/41 passed | 41/41 passed (after the restart) |
 
 ## 3. Bugs found and fixed
 
@@ -338,8 +338,25 @@ stays, but no realistic factor will clear it on ~2 years of ~90 names.
 
 ## 7. Deployment and what is still open
 
-- Deployment and post-restart verification: see the hand-over note in this
-  session's notes folder and the commit message.
+- **Deployed:** the stack restarted at 22:47 PT on 10-26 (01:47 ET on
+  10-27), well before the 07:00 ET premarket. Leaving it running was not
+  safe: routines import `runner`/`prompts` lazily, so the old process would
+  have rendered the new `prompts.py` against the old in-memory config at
+  07:00 ET and hit `KeyError('picks_max_pct')`, losing premarket and
+  execute.
+- **Verified after the restart:**
+  - `/risk/limits` returns `earnings_blackout_days: 7`.
+  - `/bot/appetite` at +2 returns `picks_max_pct: 0.6`.
+  - Premarket, execute and midday all render their prompts in a fresh
+    process.
+  - A live `review_buy` (read-only) is refused for XOM by the 7-day
+    blackout, and for WMT by the pick budget ("picks would reach $39,911,
+    77% of equity … over the 60% budget").
+  - The dashboard shows the "7-day blackout" copy and the DIAL panel's
+    "Pick budget 60%" row, with no console errors.
+- **Consequence for today's session:** the execute routine cannot open new
+  names until about 15pp of picks are sold, stopped out or cut. The
+  midday sells, the synthetic stops and the cut backstop are unchanged.
 - Suggested for the user, not done here:
   - **Consider the dial at 0.** At +2 the bot takes maximum exposure to a
     signal with no measured edge.
