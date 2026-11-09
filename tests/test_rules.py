@@ -280,7 +280,7 @@ def test_api_smoke(fake):
     from api.main import app
 
     fake.quotes["NVDA"] = 100.0
-    c = TestClient(app)
+    c = TestClient(app, base_url="http://127.0.0.1:8765")
     r = c.post("/rules", json={"kind": "loop", "name": "NVDA dip", "condition": PRICE_BELOW_120,
                                "action": BUY_NVDA, "source_text": "buy NVDA under 120"})
     assert r.status_code == 200, r.text

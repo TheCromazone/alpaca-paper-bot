@@ -344,6 +344,18 @@ def test_earnings_outside_blackout_allowed(fake, quotes):
     assert buy("AAPL")["status"] == "submitted"
 
 
+def test_prelude_lists_exactly_the_names_the_handler_refuses():
+    from bot.llm import prompts
+    _earnings("CSCO", 3)
+    _earnings("CSCO", 5)                                # a later row must not hide the earlier date
+    _earnings("AMAT", tools.EARNINGS_BLACKOUT_DAYS + 1)  # outside the window: buyable
+    _earnings("UBER", -1)                               # reported yesterday: clear again
+    soon = (utcnow() + timedelta(days=3)).date().isoformat()
+    assert tools.earnings_blackout() == {"CSCO": soon}
+    prelude = prompts.build_system_messages(1.0)[0]["text"]
+    assert f"CSCO (reports {soon[5:]})" in prelude and "AMAT" not in prelude and "UBER" not in prelude
+
+
 def test_short_thesis_rejected(fake, quotes):
     with pytest.raises(ToolError, match="too-short"):
         buy(thesis="too short")

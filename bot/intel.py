@@ -451,10 +451,24 @@ def drift(now: datetime | None = None) -> dict:
 
 
 def record_drift_events() -> int:
-    """Daily 16:20 ET: write strategy-drift findings as agent events."""
+    """Daily 16:20 ET: write strategy-drift findings as agent events. A
+    finding unchanged (same status, same symbols) from its last event is
+    re-raised weekly, not daily: five standing findings were 50 identical
+    toasts in two weeks. /intel/drift still shows the live audit."""
+    from bot.db import AgentEvent
+    last: dict[str, dict] = {}  # check id -> payload of its newest event this week
+    with SessionLocal() as s:
+        for p in s.scalars(
+            select(AgentEvent.payload)
+            .where(AgentEvent.kind == "drift", AgentEvent.at >= datetime.now(timezone.utc) - timedelta(days=6))
+            .order_by(desc(AgentEvent.id))
+        ):
+            last.setdefault((p or {}).get("check"), p)
     n = 0
     for c in drift()["checks"]:
-        if c["status"] == "ok":
+        prev = last.get(c["id"])
+        if c["status"] == "ok" or (prev and prev.get("status") == c["status"]
+                                   and prev.get("symbols") == c["symbols"]):
             continue
         ev = events.record(
             "drift", "system", f"Strategy drift: {c['title']}", detail=c["detail"], severity=c["severity"],

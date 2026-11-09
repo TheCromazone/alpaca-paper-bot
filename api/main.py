@@ -1,11 +1,14 @@
 """Read-only JSON API over the trading SQLite DB.
 
-Exposes endpoints the Next.js dashboard consumes. CORS is scoped to localhost
-only — this service is not intended for internet exposure.
+Exposes endpoints the Next.js dashboard consumes. CORS is scoped to localhost.
+The hosted dashboard reaches it through a tunnel (Vercel → Tailscale Funnel),
+and anything that arrives through a proxy must carry X-Api-Key (see
+``TunnelKeyMiddleware``).
 """
 from __future__ import annotations
 
 import asyncio
+import hmac
 import json
 import re
 import threading
@@ -15,7 +18,7 @@ from typing import AsyncIterator, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 
@@ -136,6 +139,39 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
+
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}
+_PROXY_HEADERS = (b"x-forwarded-for", b"forwarded", b"x-real-ip",
+                  b"cf-connecting-ip", b"tailscale-funnel-request")
+
+
+class TunnelKeyMiddleware:
+    """Require X-Api-Key on any request that didn't come straight from this PC.
+
+    The hosted dashboard arrives via Vercel → Tailscale Funnel, which brings a
+    non-loopback Host and forwarding headers. The local :3001 dashboard,
+    Playwright and scripts hit 127.0.0.1:8765 directly and stay open. Fails
+    closed: with API_TOKEN unset every proxied request is refused. Pure ASGI
+    (not @app.middleware) so the Desk's SSE stream and disconnect detection
+    pass through untouched.
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = dict(scope["headers"])
+        host = headers.get(b"host", b"").decode("latin-1").rsplit(":", 1)[0]
+        direct = host in _LOOPBACK_HOSTS and not any(h in headers for h in _PROXY_HEADERS)
+        token = settings.api_token.encode()
+        if direct or (token and hmac.compare_digest(headers.get(b"x-api-key", b""), token)):
+            return await self.app(scope, receive, send)
+        await JSONResponse({"detail": "unauthorized"}, status_code=401)(scope, receive, send)
+
+
+app.add_middleware(TunnelKeyMiddleware)
 
 init_db()
 

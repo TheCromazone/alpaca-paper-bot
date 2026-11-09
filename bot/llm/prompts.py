@@ -32,6 +32,9 @@ handler-enforced caps: {appetite_pct:.1%} of equity per buy, {appetite_new_names
 fresh name(s)/day, {appetite_trail:.0%} auto trailing stop, cut losers at
 -{appetite_cut:.0%} from cost, all picks together ≤ {appetite_picks:.0%} of equity
 (the rest is the SPY core). {appetite_stance}
+
+Earnings blackout today (place_buy refuses these; a name clears the day after
+it reports): {blackout}
 {core_line}
 Use the tools provided to read memory, research the market, and execute trades.
 Never fabricate prices or positions — always use a tool to look them up. The
@@ -93,11 +96,15 @@ Do the following in order:
    format below is the playbook's §1 idea-presentation template, mandatory
    — every field must be filled. If you can't fill all five fields for an
    idea, drop the idea. Quality > quantity; 2-3 ideas is the target.
+   An idea is something execute can buy at 09:30 today. A name in today's
+   earnings blackout (listed in the system prompt) is not one: give it one
+   Watch line and spend the idea slots on names that can be bought.
 
     ## YYYY-MM-DD
     ### Pre-market
     Macro context: <one line if a FOMC/CPI/jobs event is within 7 days,
     else "no binary macro this week.">
+    Watch (blackout): <TICKER clears YYYY-MM-DD — what the print must show; or "none">
 
     - **TICKER** (~$notional): one-line catalyst statement.
       - Why mispriced: <one sentence — what consensus has wrong>
@@ -287,7 +294,9 @@ def build_system_messages(
         regime_detail = " (snapshot pending — first run will populate)"
     from bot.config import CORE_SYMBOL, LLM_MAX_POSITION_PCT
     from bot import core
+    from bot.llm.tools import earnings_blackout
     core_line = CORE_LINE_TEMPLATE.format(core=CORE_SYMBOL) if core.enabled() else ""
+    blackout = ", ".join(f"{t} (reports {d[5:]})" for t, d in sorted(earnings_blackout().items()))
     appetite = appetite_profile()
     prelude = PRELUDE_TEMPLATE.format(
         date_iso=now.date().isoformat(),
@@ -304,6 +313,7 @@ def build_system_messages(
         appetite_cut=appetite["midday_cut_pct"],
         appetite_picks=appetite["picks_max_pct"],
         appetite_stance=appetite["stance"],
+        blackout=blackout or "none on the calendar.",
         core_line=core_line,
     )
     strategy_text = memory.read("strategy")
@@ -317,6 +327,23 @@ def build_system_messages(
     ]
 
 
+def _rulebook_breaches() -> str:
+    """Midday is the only sell window, so it is the one routine that can act
+    on the drift audit. The audit flagged AGG (bond ETF, 122 days held) every
+    day for two weeks in Oct–Nov 2026 and nothing read it."""
+    try:
+        from bot import intel
+        rows = [f"- {', '.join(c['symbols'])}: {c['title']} ({c['detail']})"
+                for c in intel.drift()["checks"] if c["status"] == "breach" and c["symbols"]]
+    except Exception:  # the audit must never cost the midday risk scan
+        return ""
+    if not rows:
+        return ""
+    return ("\nRulebook audit: these holdings breach strategy.md today.\n" + "\n".join(rows) +
+            "\nFor each one, either place_sell(symbol, 'all', reason naming the rule) or\n"
+            "log_decision(symbol, 'hold', reason) with the thesis that still justifies it.\n")
+
+
 def user_prompt_for(routine: str) -> str:
     if routine not in ROUTINE_PROMPTS:
         raise KeyError(f"unknown routine: {routine}")
@@ -325,7 +352,7 @@ def user_prompt_for(routine: str) -> str:
         # Appetite dial scales the midday stop-loss threshold (5%–10%).
         # str.replace, not .format — the other prompts contain literal braces.
         cut = appetite_profile()["midday_cut_pct"]
-        prompt = prompt.replace("MIDDAY_CUT_PCT", f"{cut:.0%}")
+        prompt = prompt.replace("MIDDAY_CUT_PCT", f"{cut:.0%}") + _rulebook_breaches()
     if routine == "flash":
         prompt = prompt.replace("TRIGGER_TEXT", FLASH_TRIGGER.get())
     return prompt

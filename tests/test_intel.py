@@ -49,7 +49,7 @@ def _trade(t: str, side: str, qty: float, price: float, at: datetime, sleeve: st
 @pytest.fixture
 def client():
     from api.main import app
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 def test_everything_degrades_on_an_empty_db(client):
@@ -170,6 +170,16 @@ def test_drift_flags_cash_and_sector_breaches_and_records_events():
     assert len(evs) == n
     cash_ev = next(e for e in evs if e.payload["check"] == "cash")
     assert cash_ev.severity == 3 and "Cash reserve" in cash_ev.title and cash_ev.source == "system"
+
+    assert intel.record_drift_events() == 0  # unchanged findings are not re-raised the next day
+    with SessionLocal.begin() as s:          # ...a changed one is
+        s.add(_pos("SLB", 100, 100, 100, opened=now - timedelta(days=3)))
+    assert intel.record_drift_events() >= 1
+
+    from bot.llm import prompts              # midday, the sell window, is told about breaches
+    midday = prompts.user_prompt_for("midday")
+    assert "Rulebook audit" in midday and "Sector concentration" in midday and "log_decision" in midday
+    assert "Rulebook audit" not in prompts.user_prompt_for("close")
 
 
 def test_drift_watch_levels_and_synthetic_protection():

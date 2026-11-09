@@ -56,7 +56,7 @@ def add_run(**kw) -> int:
 @pytest.fixture
 def client():
     from api.main import app
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 # ---------------------------------------------------------------- replay

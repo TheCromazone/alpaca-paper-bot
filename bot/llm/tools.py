@@ -348,6 +348,18 @@ def _check_earnings_blackout(symbol: str, days: int = EARNINGS_BLACKOUT_DAYS) ->
     silently when the calendar has no row for the symbol — the calendar only
     covers universe tickers and is best-effort, so absence isn't proof of
     safety, just absence of a known landmine."""
+    rd = earnings_blackout(days, symbol).get(symbol)
+    if rd is not None:
+        raise ToolError(
+            f"earnings blackout: {symbol} reports on {rd} — buying within "
+            f"{days} days of earnings is not allowed"
+        )
+
+
+def earnings_blackout(days: int = EARNINGS_BLACKOUT_DAYS, symbol: str | None = None) -> dict[str, str]:
+    """ticker -> next report date (ISO) for every calendar name a buy is
+    refused on today (just ``symbol`` when given). The one definition of the
+    window: the handler check above and the prompt prelude both read it."""
     now = datetime.now(timezone.utc)
     window_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     # Whole UTC dates: today through today+days inclusive. report_date rows
@@ -355,21 +367,16 @@ def _check_earnings_blackout(symbol: str, days: int = EARNINGS_BLACKOUT_DAYS) ->
     # UTC), so the old `<= now + days` bound silently let a 09:30 ET execute
     # buy a name reporting on day+2 — a ~1.4-day blackout, not 2.
     window_end = window_start + timedelta(days=days + 1)
+    q = (
+        select(EarningsCalendar.ticker, EarningsCalendar.report_date)
+        .where(EarningsCalendar.report_date >= window_start)
+        .where(EarningsCalendar.report_date < window_end)
+        .order_by(EarningsCalendar.report_date.desc())  # earliest date written last, so it wins
+    )
+    if symbol is not None:
+        q = q.where(EarningsCalendar.ticker == symbol)
     with SessionLocal() as s:
-        row = s.scalars(
-            select(EarningsCalendar)
-            .where(EarningsCalendar.ticker == symbol)
-            .where(EarningsCalendar.report_date >= window_start)
-            .where(EarningsCalendar.report_date < window_end)
-            .order_by(EarningsCalendar.report_date.asc())
-            .limit(1)
-        ).first()
-    if row is not None:
-        rd = row.report_date.date().isoformat() if row.report_date else "unknown date"
-        raise ToolError(
-            f"earnings blackout: {symbol} reports on {rd} — buying within "
-            f"{days} days of earnings is not allowed"
-        )
+        return {t: d.date().isoformat() for t, d in s.execute(q).all()}
 
 
 # ---------------------------------------------------------------------------

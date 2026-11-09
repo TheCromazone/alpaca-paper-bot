@@ -86,6 +86,29 @@ def test_last_retry_runs_on_the_fallback(monkeypatch):
     assert slept == list(LLM_ROUTINE_RETRY_DELAYS_SECONDS)
 
 
+def test_execute_runs_a_missed_premarket_first(monkeypatch):
+    from bot.routines import execute, premarket
+    order: list[str] = []
+
+    def routine(name):
+        def run():
+            order.append(name)
+            with SessionLocal.begin() as s:
+                r = LLMRun(routine=name, model="m", status="ok", tool_trace=[])
+                s.add(r)
+                s.flush()
+                return r.id
+        return run
+
+    monkeypatch.setattr(main, "_is_trading_day", lambda: True)
+    monkeypatch.setattr(premarket, "run", routine("premarket"))
+    monkeypatch.setattr(execute, "run", routine("execute"))
+    main._llm_execute()  # scheduler was down at 07:00 ET: nothing on record today
+    assert order == ["premarket", "execute"]
+    main._llm_execute()  # premarket is on record now
+    assert order == ["premarket", "execute", "execute"]
+
+
 def test_no_fallback_keeps_the_old_schedule(monkeypatch):
     slept: list[float] = []
     monkeypatch.setattr(main.time, "sleep", slept.append)

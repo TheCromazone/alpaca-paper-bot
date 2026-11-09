@@ -27,7 +27,7 @@ def client(monkeypatch):
     from api.main import app
 
     monkeypatch.setattr(term, "_yf_news", lambda t: [])  # never hit Yahoo in tests
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 @pytest.mark.parametrize("path", ENDPOINTS)

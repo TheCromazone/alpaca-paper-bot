@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     google_ai_api_key: str = Field("", alias="GOOGLE_AI_API_KEY")
     gemini_model: str = Field("gemini-2.5-flash", alias="GEMINI_MODEL")
 
+    # Shared key the hosted dashboard (Vercel) sends as X-Api-Key through the
+    # tunnel. Empty = proxied requests are refused; direct localhost is open.
+    api_token: str = Field("", alias="API_TOKEN")
+
     # ---------- Dashboard chat agent ("the Desk") ----------
     # Local Ollama model behind the dashboard's chat drawer. Separate from the
     # routines' provider on purpose: $0, offline, and it never places an

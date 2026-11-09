@@ -722,12 +722,31 @@ def _run_llm_with_retry(run_fn) -> None:
         time.sleep(LLM_ROUTINE_RETRY_DELAYS_SECONDS[attempt])
 
 
+# Execute buys from the ideas premarket wrote at 07:00 ET. The PC was asleep
+# for that slot on 4 of 11 sessions (Oct 26 – Nov 9 2026: no premarket row,
+# not even a 'missed' one, because the process was started after it), and
+# execute re-read the previous session's ideas. So execute runs a missing
+# premarket itself first; the lock also makes it wait out one still in flight.
+_PREMARKET_LOCK = threading.Lock()
+
+
+def _premarket_done_today() -> bool:
+    start = datetime.now(ET).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    with SessionLocal() as s:
+        return s.scalar(
+            sa_select(LLMRun.id)
+            .where(LLMRun.routine == "premarket", LLMRun.status == "ok", LLMRun.started_at >= start)
+            .limit(1)
+        ) is not None
+
+
 def _llm_premarket() -> None:
     if not _is_trading_day():
         _skip_job("llm_premarket", "NYSE holiday — market closed today")
         return
     from bot.routines import premarket
-    _log_job("llm_premarket", lambda: _run_llm_with_retry(premarket.run))
+    with _PREMARKET_LOCK:
+        _log_job("llm_premarket", lambda: _run_llm_with_retry(premarket.run))
 
 
 def _llm_execute() -> None:
@@ -735,6 +754,13 @@ def _llm_execute() -> None:
         _skip_job("llm_execute", "NYSE holiday — market closed today")
         return
     from bot.routines import execute as ex
+    with _PREMARKET_LOCK:
+        if not _premarket_done_today():
+            from bot.routines import premarket
+            logger.warning("no premarket run today (scheduler down at 07:00 ET?); running it before execute")
+            # One attempt, no backoff: the retry schedule (+10/+15/+25 min)
+            # would push the day's only buy window an hour past the open.
+            _log_job("llm_premarket", premarket.run)
     _log_job("llm_execute", lambda: _run_llm_with_retry(ex.run))
 
 

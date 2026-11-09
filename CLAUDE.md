@@ -28,6 +28,8 @@ routine is skipped (JobRun status `skipped`) on NYSE holidays.
 
 A routine whose `LLMRun` ends `failed` on a transient provider error (Codex "overloaded", expired token, connection) is re-run with backoff (+10, +15, +25 min — `LLM_ROUTINE_RETRY_DELAYS_SECONDS`) by `bot/main.py:_run_llm_with_retry`; our own faults (iteration ceiling, budget halt) are not retried. The last retry runs on the local Ollama model (`LLM_FALLBACK_PROVIDER`, `bot/llm/ollama_client.py:RoutineClient`, via `runner.provider_override`), and a quota error (`usage_limit_reached`) switches to it at once — LLMRun.model then reads `qwen3.8:27b`. A run with no tool call and no text is recorded `failed`, not `ok`.
 
+**Execute catches up a missed premarket.** The PC is often asleep at 07:00 ET (4 of 11 sessions, Oct 26 – Nov 9 2026), so `_llm_execute` first runs premarket (one attempt, no backoff) when `_premarket_done_today()` finds no `ok` premarket LLMRun for the New York date; `_PREMARKET_LOCK` makes it wait out one in flight. Expect execute's LLMRun to start a few minutes after 09:30 ET on those days.
+
 `bot/llm/tools.py` is **the trust boundary** — caps are enforced in handler code, **not** in prompts. The model proposes; tools verify and execute. If you're tempted to relax a cap by tweaking a prompt, fix it in `tools.py` instead. Two layers of caps:
 
 - **Dial-scaled** (`LLM_RISK_APPETITE_PROFILES` in `bot/config.py`, level −2…+2 stored in `bot_settings.risk_appetite`, set via `POST /bot/appetite` from the terminal's DIAL panel (`components/AppetiteDial.tsx`), read fresh per order by `bot/risk.py:appetite_profile`): per-buy size 2.5–8% of equity, 1–4 fresh names/day, 7–14% trailing stop on new buys (recorded on the Position row at buy time, which `place_buy` creates for a fresh name; a held position keeps its `trail_pct`), 5–10% midday cut, and a **pick budget** of 20–60% of equity (`picks_max_pct`) for all non-core holdings + unfilled buys + the order — the rest stays in the SPY core (picks show no measured edge; see `docs/research/2026-10-26-qa-performance-sweep.md`). `risk_off` regime halves size and clamps fresh names to 1/day on top of the dial. Neutral (0) = the old fixed 5% / 2 names / 10% / 7%.
@@ -148,7 +150,10 @@ research behind it: `docs/research/2026-10-13-platform-teardown.md`.
 - **Replay** — `LLMRun.transcript` (every text/tool step, clipped) written by
   the runner; `/lab/runs/{id}/replay`.
 - **Intel** (`bot/intel.py`, `/intel/*`): digest, attribution, drift audit
-  (daily 16:20 ET job → `drift` events), events timeline, screener.
+  (daily 16:20 ET job → `drift` events; a finding with the same status and
+  symbols as its last event is re-raised weekly, not daily), events timeline,
+  screener. Audit `breach` rows that name holdings are appended to the midday
+  prompt (`prompts._rulebook_breaches`): sell, or `log_decision` a hold.
 - **MCP** — `python -m bot.mcp_server` (stdio) exposes the Desk's read tools
   plus `propose_trade`, which only ever queues (source `mcp`). See `docs/mcp.md`.
 - Desk tools come from `bot/llm/chat_tools_{agent,rules,intel,lab}.py` via
@@ -205,7 +210,7 @@ Each runs as a scheduled job that writes rows the LLM reads via tools. All times
 
 Politician and investor signals carry **per-source weights** in `bot/config.py` (`POLITICIAN_WEIGHTS`, `INVESTOR_WEIGHTS`). The aggregator multiplies `amount` by weight on read so Pelosi/Berkshire moves count more than backbenchers / multi-strats. Add new names there, not in the scrapers.
 
-The market-regime label (`risk_on` / `neutral` / `risk_off`) is also injected into the LLM's system prompt prelude in `bot/llm/prompts.py`, so every routine has the regime label on the first turn even before calling `get_market_regime`.
+The market-regime label (`risk_on` / `neutral` / `risk_off`) is also injected into the LLM's system prompt prelude in `bot/llm/prompts.py`, so every routine has the regime label on the first turn even before calling `get_market_regime`. The prelude also lists the names inside the earnings blackout today (`tools.earnings_blackout()`, the same function the `place_buy` check reads), and premarket must spend its idea slots on names that can be bought.
 
 ## Commands
 
@@ -253,10 +258,26 @@ There is no lint config; the dashboard has `npm run lint` (eslint) but it isn't 
 ## Ports and lifecycle
 
 - **Bot scheduler** — long-lived `python -m bot.main`, written by APScheduler (`BlockingScheduler`).
-- **API** — uvicorn on `127.0.0.1:8765`. CORS allow-list is `localhost:3001` and `localhost:3000`.
+- **API** — uvicorn on `127.0.0.1:8765`. CORS allow-list is `localhost:3001` and `localhost:3000`. Also reachable from the internet through Tailscale Funnel, key-gated (see Hosted dashboard below).
 - **Dashboard** — Next.js 16 dev server on `http://localhost:3001`. **Port :3000 is the user's personal portfolio site**, do not collide. The pin to 3001 lives in `dashboard/package.json` (`next dev -p 3001`).
 - Task Scheduler entry `AlpacaBot` triggers `run_bot.bat` weekdays at 06:25 PT. `MultipleInstancesPolicy=IgnoreNew` means the trigger is a no-op if the bot is already alive — works as a daily health check rather than a daily restart. `register_task.ps1` (run from elevated shell) optionally adds an at-startup trigger for reboot recovery.
 - `run_bot.bat` kill-stale logic widens to all three services, so a refire never produces ghost processes.
+
+### Hosted dashboard (Vercel) — (URL in `CLAUDE.local.md`)
+
+The user's everyday way in; localhost:3001 stays the dev path. Path:
+browser → Vercel (Vercel Authentication, scope **All Deployments**, so only
+the logged-in owner's account gets past the login wall) →
+same-origin `/api/*` → `dashboard/app/api/[...path]/route.ts` (adds
+`X-Api-Key`, streams the response back) → **Tailscale Funnel**
+`https://<pc>.<tailnet>.ts.net` → `127.0.0.1:8765`.
+
+- **Vercel project** `cromaz-terminal` (team in `CLAUDE.local.md`), linked from `dashboard/.vercel/`. Env: `NEXT_PUBLIC_API_BASE=/api` (build-time; unset locally, so `lib/api.ts` falls back to `http://127.0.0.1:8765`), `API_UPSTREAM` (the Funnel URL), `API_TOKEN` (sensitive). **Not Git-connected**: the site is a snapshot. Redeploy dashboard changes with `cd dashboard && vercel deploy --prod`. `.vercelignore` keeps `e2e/` and `test-results/` out of the upload.
+- **API key gate** — `api/main.py:TunnelKeyMiddleware` (pure ASGI, so SSE is untouched). A request is "direct" when Host is `127.0.0.1`/`localhost` and it carries no forwarding header (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `CF-Connecting-IP`, `Tailscale-Funnel-Request`). Direct requests pass (local dashboard, Playwright, scripts); everything else needs `X-Api-Key == API_TOKEN` from `.env`, else 401. With `API_TOKEN` empty, every proxied request is refused. The key must match in `.env` and the Vercel project; rotate both, then restart the API and redeploy. Tests: `tests/test_tunnel_key.py`. API `TestClient`s use `base_url="http://127.0.0.1:8765"` so they count as direct.
+- **CORS is unchanged** (localhost only): the hosted browser never calls the API cross-origin. Don't add the Vercel origin.
+- **Funnel** runs inside the Tailscale Windows service (`tailscale funnel --bg 8765`, persists across reboots, independent of `run_bot.bat`). Check it with `tailscale funnel status`. Turn it off with `tailscale funnel --https=443 off`. When the PC is asleep or offline, the hosted dashboard just shows API errors.
+- **Desk over the hosted path works** (SSE through the route; Ollama stays local behind the API). Ceiling: one `/chat` stream is a Vercel function capped at `maxDuration = 300` s (Hobby max), so a longer agent turn is cut off. Use localhost for those. The hosted drawer keeps its own `localStorage` transcript (per origin).
+- Hobby budget: every `/api` call is one function invocation (1M/month). TanStack stops polling in background tabs, so a few hours a day of viewing fits.
 
 ## SQLite schema (data/trading.db)
 

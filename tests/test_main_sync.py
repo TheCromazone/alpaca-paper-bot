@@ -434,4 +434,4 @@ def test_execute_runs_on_trading_day(monkeypatch):
     ran = []
     monkeypatch.setattr(bot_main, "_log_job", lambda name, fn: ran.append(name))
     bot_main._llm_execute()
-    assert ran == ["llm_execute"]
+    assert ran == ["llm_premarket", "llm_execute"]  # no premarket on record: it is caught up first
