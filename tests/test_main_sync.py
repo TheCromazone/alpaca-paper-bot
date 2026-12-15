@@ -390,3 +390,21 @@ def test_execute_runs_on_trading_day(monkeypatch):
     monkeypatch.setattr(bot_main, "_log_job", lambda name, fn: ran.append(name))
     bot_main._llm_execute()
     assert ran == ["llm_execute"]
+
+
+def test_host_guard_pins_the_trading_bot_to_one_machine(monkeypatch):
+    """A second machine must not start the scheduler next to the PC."""
+    import pytest
+
+    here = bot_main.socket.gethostname().split(".")[0]
+    monkeypatch.setenv("BOT_HOST", "some-other-host")
+    with pytest.raises(SystemExit):
+        bot_main._host_guard()
+    monkeypatch.setenv("BOT_HOST", here)
+    bot_main._host_guard()  # pinned here: allowed
+    monkeypatch.delenv("BOT_HOST")
+    monkeypatch.setattr(bot_main.sys, "platform", "darwin")
+    with pytest.raises(SystemExit):
+        bot_main._host_guard()
+    monkeypatch.setattr(bot_main.sys, "platform", "win32")
+    bot_main._host_guard()  # the PC, unpinned: unchanged

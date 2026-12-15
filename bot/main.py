@@ -1,7 +1,9 @@
 """Bot entrypoint. Tick every 5 minutes during market hours."""
 from __future__ import annotations
 
+import os
 import signal
+import socket
 import sys
 from datetime import datetime, timezone, timedelta
 
@@ -718,7 +720,23 @@ def build_scheduler() -> BlockingScheduler:
     return scheduler
 
 
+def _host_guard() -> None:
+    """Refuse to trade from a second machine. The scheduler (and ``--once``)
+    submit orders to the one paper account and keep their state in a local
+    SQLite DB, so a copy started on a Mac next to the Windows PC would
+    double-submit. Windows runs as before; anywhere else needs
+    ``BOT_HOST=<this hostname>`` in .env, and a set BOT_HOST pins every machine."""
+    want = os.environ.get("BOT_HOST", "").strip().lower().split(".")[0]
+    here = socket.gethostname().strip().lower().split(".")[0]
+    if want and want != here:
+        sys.exit(f"bot.main: BOT_HOST={want} but this machine is {here}; not starting a second trading bot.")
+    if not want and sys.platform != "win32":
+        sys.exit("bot.main: the trading bot runs on the Windows PC. To move it here, stop it there "
+                 f"first, then set BOT_HOST={here} in .env.")
+
+
 def main(run_once: bool = False) -> None:
+    _host_guard()
     _setup_logging()
     init_db()
 
