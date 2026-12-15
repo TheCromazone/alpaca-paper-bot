@@ -197,6 +197,23 @@ scripts\run_bot.bat
 Opens three hidden background processes (bot, API, dashboard). Dashboard
 is at **http://localhost:3001**. Logs land in `logs/`.
 
+### On a Mac (dashboard only)
+
+The trading bot runs on the Windows PC only: two copies would double-submit
+orders to the same paper account. `python -m bot.main` refuses to start on
+macOS/Linux unless `BOT_HOST` in `.env` names that machine (stop the PC's
+copy first). The API and dashboard are safe to run anywhere:
+
+```bash
+uv venv .venv --python 3.12 && uv pip install -r requirements.txt
+(cd dashboard && npm ci)
+scripts/run_dashboard.sh      # API :8765 + dashboard :3001, no bot; Ctrl-C stops both
+```
+
+Its SQLite DB is per machine, so a Mac's dashboard shows live Alpaca
+positions (with keys in `.env`) but not the PC's run history. The optional
+FinBERT extra (`requirements-optional.txt`) runs on CPU.
+
 ### Put the bot on a Windows schedule
 
 ```powershell
