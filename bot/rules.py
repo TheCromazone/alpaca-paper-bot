@@ -485,6 +485,14 @@ def _run_brief(trigger: str, wrap=None) -> None:
         logger.exception("flash brief failed")
 
 
+def _may_hold(clauses: list[dict]) -> bool:
+    """Could the condition be true, with every metric that has no data given
+    the benefit of the doubt? A data outage is not a cleared condition, but
+    one clause known to be false is."""
+    ok = {g: [c["ok"] or c["observed"] is None for c in clauses if c["group"] == g] for g in ("all", "any")}
+    return all(ok["all"]) and (any(ok["any"]) if ok["any"] else True)
+
+
 def _process(r: Rule, cache: dict, now: datetime, brief_wrap=None) -> bool:
     met, state = evaluate(r, cache)
     prior = r.last_state or {}
@@ -493,11 +501,13 @@ def _process(r: Rule, cache: dict, now: datetime, brief_wrap=None) -> bool:
             state[k] = prior[k]
     # An alert announces a condition once and re-arms when it clears. "Regime
     # is risk_off" stays true for weeks: on cooldown alone it paged at
-    # severity 3 every day (14 times from Dec 1 to Dec 18, 2026). A metric
-    # with no data is not a cleared condition.
-    unknown = any(c["observed"] is None for c in state["clauses"])
-    announced = r.kind == "alert" and bool(prior.get("announced")) and (met or unknown)
+    # severity 3 every day (14 times from Dec 1 to Dec 18, 2026).
     last = _aware(r.last_fired_at)
+    announced = r.kind == "alert" and bool(prior.get("announced")) and _may_hold(state["clauses"])
+    if announced and any(c["metric"].endswith("day_change_pct") for c in state["clauses"]):
+        # "Down 2% today" is a new condition each day. The PC can sleep from
+        # one session into the next, so no check may ever see it clear.
+        announced = last is not None and metrics.today_ny(last) == metrics.today_ny(now)
     cooldown = max(r.cooldown_min, BRIEF_MIN_COOLDOWN if r.kind == "brief" else 1)
     fired = False
     if met and not announced and (last is None or last + timedelta(minutes=cooldown) <= now):

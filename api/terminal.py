@@ -63,7 +63,7 @@ from bot.db import (
 )
 from bot import core
 from bot.llm.tools import EARNINGS_BLACKOUT_DAYS
-from bot.performance import bought_today, buys_by_day, day_pnl as position_day_pnl, spy_bar_closes
+from bot.performance import buys_by_day, day_pnl as position_day_pnl, spy_bar_closes
 from bot.risk import appetite_profile
 
 router = APIRouter(prefix="/terminal", tags=["terminal"])
@@ -600,7 +600,7 @@ def monitor(tickers: str | None = Query(None, description="comma-separated; defa
         profiles = _profiles(s, wanted)
         regime = s.scalars(select(MarketRegime).order_by(desc(MarketRegime.as_of)).limit(1)).first()
         regimes = s.scalars(
-            select(MarketRegime).order_by(desc(MarketRegime.as_of)).limit(30)
+            select(MarketRegime).order_by(desc(MarketRegime.as_of)).limit(45)  # a row a day: ~30 sessions
         ).all()
         macro = _macro_block(s)
     marks = _live_marks(wanted)
@@ -769,7 +769,7 @@ def security(ticker: str, days: int = Query(730, ge=30, le=1825)) -> dict:
         held_rows = _held_positions(s)
         held = {p.ticker for p in held_rows}
         pos = next((p for p in held_rows if p.ticker == ticker), None)
-        bought = bought_today(s)
+        buys = buys_by_day(s, datetime.now(timezone.utc) - timedelta(days=7))
         equity, _ = _equity_now(s, held_rows)
         profile = s.get(CompanyProfile, ticker)
         decisions = s.scalars(
@@ -838,6 +838,9 @@ def security(ticker: str, days: int = Query(730, ge=30, le=1825)) -> dict:
         trail = pos.trail_pct or LLM_TRAILING_STOP_PCT
         stop = (pos.peak_price or pos.market_price) * (1 - trail)
         cut = pos.avg_cost * (1 - _dial()["cut"])
+        # The page prices the day off the quote, which stays on the last
+        # session overnight and at weekends: match that session's buys.
+        lot = buys.get((ticker, date.fromisoformat(quote["as_of"]))) if quote else None
         position = {
             "qty": pos.qty,
             "avg_cost": _r(pos.avg_cost, 4),
@@ -855,7 +858,7 @@ def security(ticker: str, days: int = Query(730, ge=30, le=1825)) -> dict:
             "broker_stop": bool(pos.stop_order_id),
             "opened_at": _iso(pos.opened_at),
             "updated_at": _iso(pos.updated_at),
-            "bought_today": bought.get(ticker),
+            "bought_today": {"qty": lot[0], "avg": lot[1]} if lot else None,
         }
 
     return {

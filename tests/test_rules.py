@@ -35,6 +35,11 @@ def _rule(rid):
         return s.get(Rule, rid)
 
 
+def _only_rule_id():
+    with SessionLocal() as s:
+        return s.scalars(select(Rule.id)).one()
+
+
 def _age_fire(rid, minutes):
     with SessionLocal.begin() as s:
         s.get(Rule, rid).last_fired_at = utcnow() - timedelta(minutes=minutes)
@@ -101,6 +106,32 @@ def test_a_metric_outage_does_not_rearm_an_alert(monkeypatch):
     rules.evaluate_all()
     regime["regime"] = "risk_off"
     assert rules.evaluate_all()["fired"] == 0
+
+
+def test_a_false_clause_rearms_even_when_another_has_no_data(monkeypatch):
+    rules.create("alert", "Risk-off and bad news", {"all": [
+        {"metric": "regime", "op": "==", "value": "risk_off"},
+        {"metric": "sentiment_24h", "symbol": "NVDA", "op": "<", "value": 0}]}, cooldown_min=1)
+    seen = {"regime": "risk_off", "sent": -0.5}
+    monkeypatch.setattr(rules, "snapshot", lambda rs: {
+        "symbol": {"NVDA": {"sentiment_24h": seen["sent"]}}, "portfolio": {"regime": seen["regime"]}})
+    assert rules.evaluate_all()["fired"] == 1
+    rid = _only_rule_id()
+    _age_fire(rid, 60 * 24 * 30)
+    seen.update(regime="neutral", sent=None)  # no news, but plainly not risk-off
+    rules.evaluate_all()
+    seen.update(regime="risk_off", sent=-0.5)
+    assert rules.evaluate_all()["fired"] == 1
+
+
+def test_a_day_change_alert_rearms_each_day(monkeypatch):
+    rid = rules.create("alert", "Down 2%", {"all": [{"metric": "equity_day_change_pct", "op": "<", "value": -2}]},
+                       cooldown_min=1)["id"]
+    monkeypatch.setattr(rules, "snapshot", lambda rs: {"symbol": {}, "portfolio": {"equity_day_change_pct": -2.5}})
+    assert rules.evaluate_all()["fired"] == 1
+    assert rules.evaluate_all()["fired"] == 0
+    _age_fire(rid, 60 * 24)  # the PC slept through the night: no check saw it clear
+    assert rules.evaluate_all()["fired"] == 1
 
 
 def test_alert_announces_a_condition_once_until_it_clears(fake):
@@ -304,6 +335,9 @@ def test_desk_tools_validate_before_the_card(fake):
             "action": BUY_NVDA, "source_text": "buy NVDA under 120"}
     card = loop.describe(args)
     assert "When NVDA price < $120 → BUY $1,000 NVDA (APPROVE)" in card and "queues" in card
+    assert "Cooldown 60 min between fires." in card
+    alert = chat_tools.get("create_alert").describe({k: v for k, v in args.items() if k != "action"})
+    assert "no repeats while it stays true" in alert and "Cooldown" not in alert
     ctx = ChatContext(emit=lambda e: None)
     out = loop.run(args, ctx)
     assert ctx.changed and out["kind"] == "loop" and out["mode"] == "approve"

@@ -204,7 +204,25 @@ def test_day_pnl_prices_shares_bought_today_from_their_fill(client, monkeypatch)
     lot = {"qty": 4.0, "avg": 103.0}
     assert all("sleeve" in t for t in client.get("/trades").json())  # the blotter's SRC label
     assert client.get("/positions").json()[0]["bought_today"] == lot
+    # The security page matches the buys to its quote's session: that is still
+    # yesterday here, and today once today's bar is in.
+    assert client.get("/terminal/security/NVDA").json()["position"]["bought_today"] is None
+    with SessionLocal.begin() as s:
+        _series(s, "NVDA", [105.0], today)
     assert client.get("/terminal/security/NVDA").json()["position"]["bought_today"] == lot
+
+
+def test_security_day_pnl_keeps_the_last_sessions_buys_at_the_weekend(client):
+    from bot.db import Trade
+    at = datetime.now(timezone.utc) - timedelta(days=2)
+    day = at.astimezone(NY).date()
+    with SessionLocal.begin() as s:
+        _series(s, "NVDA", [720.0, 731.0], day)
+        s.add(PortfolioSnapshot(at=at, equity=100_000, cash=10_000, buying_power=0, spy_close=500.0))
+        s.add(_pos("NVDA", 10, 730, 731))
+        s.add(Trade(ticker="NVDA", side="buy", qty=10, price=730.0, notional=7300.0, status="filled",
+                    dry_run=False, submitted_at=at, filled_at=at))
+    assert client.get("/terminal/security/NVDA").json()["position"]["bought_today"] == {"qty": 10.0, "avg": 730.0}
 
 
 def test_monitor_vix_history_has_one_value_per_session(client):

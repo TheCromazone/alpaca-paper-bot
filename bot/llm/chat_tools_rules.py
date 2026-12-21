@@ -26,7 +26,9 @@ _DSL = (
     "regime takes value risk_on|neutral|risk_off with == or !=. "
     "Every [%] metric is in PERCENT POINTS: 'down 5%' = -5 (never -0.05). "
     "crosses_above/below fire only when the value moves through the level between two 5-min checks; "
-    "plain < > fire whenever true (then wait cooldown_min). "
+    "plain < > on an alert fire once, then again only after the condition has cleared (a "
+    "day_change_pct one also re-arms each day); on a Loop or brief they fire whenever true, "
+    "then wait cooldown_min. "
     "source_text = the user's own words, verbatim."
 )
 
@@ -66,8 +68,13 @@ def _describe(kind: str):
             lines.append("Orders only in regular hours; PAUSE and every cap still apply.")
         elif kind == "brief":
             lines.append("Fires a research-only flash brief (never trades).")
-        lines.append("Fires once, then done." if s["once"]
-                     else f"Cooldown {s['cooldown_min']} min between fires.")
+        if s["once"]:
+            lines.append("Fires once, then done.")
+        elif kind == "alert":
+            lines.append(f"Fires once each time it becomes true, at most every {s['cooldown_min']} min; "
+                         "no repeats while it stays true.")
+        else:
+            lines.append(f"Cooldown {s['cooldown_min']} min between fires.")
         if s["source_text"]:
             lines.append(f"Your words: “{str(s['source_text'])[:200]}”")
         return "\n".join(lines)

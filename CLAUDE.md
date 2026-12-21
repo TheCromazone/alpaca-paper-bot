@@ -148,7 +148,8 @@ research behind it: `docs/research/2026-10-13-platform-teardown.md`.
   Loops and briefs are evaluated only while the market is open (a level
   condition like "account down 1.5% today" stays true all evening and re-ran
   the brief every cooldown); alerts are plain events and run around the clock.
-  An alert announces a condition once and re-arms when it clears
+  An alert announces a condition once and re-arms when it clears, or on a new
+  day for the day-change metrics
   (`last_state.announced`); missing data doesn't count as cleared.
 - **Sleeves** — `Trade.sleeve` (`llm|loop|desk|user|synthetic|mcp|quant`,
   NULL = llm) from `control.sleeve()`; per-sleeve P/L in `/lab/sleeves`.
