@@ -222,6 +222,40 @@ class AlpacaClient:
                 prices[sym] = bid
         return prices
 
+    def session_marks(self, symbols: Iterable[str]) -> dict[str, tuple]:
+        """{symbol: (session date, price, trade time | None)} from ONE IEX
+        snapshot call (~130 symbols in ~0.2 s). Price is the latest trade while
+        it falls inside 09:30–16:00 ET of the current daily bar's session (trade
+        time set: a live mark), else that daily bar's close (trade time None) —
+        the same IEX daily bar the nightly refresh stores, so the mark never
+        jumps when the refresh lands. Unknown symbols are omitted. No retry:
+        dashboard callers back off themselves and fall back to daily bars."""
+        from datetime import time as dtime
+        from zoneinfo import ZoneInfo
+
+        from alpaca.data.requests import StockSnapshotRequest
+
+        syms = [s for s in symbols if s]
+        if not syms:
+            return {}
+        ny = ZoneInfo("America/New_York")
+        snaps = self.data.get_stock_snapshot(StockSnapshotRequest(symbol_or_symbols=syms, feed=DataFeed.IEX))
+        out: dict[str, tuple] = {}
+        for sym, snap in snaps.items():
+            bar = getattr(snap, "daily_bar", None)
+            if bar is None or not bar.close:
+                continue
+            day = bar.timestamp.astimezone(ny).date()
+            trade = snap.latest_trade
+            at = trade.timestamp.astimezone(ny) if trade is not None and trade.price else None
+            # ponytail: fixed 16:00 close; on half-days (13:00) after-hours
+            # prints count as live until 16:00. Read the calendar if that matters.
+            if at and at.date() == day and dtime(9, 30) <= at.time() < dtime(16, 0):
+                out[sym] = (day, float(trade.price), trade.timestamp)
+            else:
+                out[sym] = (day, float(bar.close), None)
+        return out
+
     def daily_closes(self, symbol: str, limit: int = 260) -> list[tuple]:
         """Returns [(date, close)] for up to `limit` trading days."""
         from datetime import datetime, timedelta, timezone

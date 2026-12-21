@@ -3,10 +3,12 @@ Bloomberg-style launchpad.
 
 Everything here is read-only and served from local tables (``price_history``,
 ``portfolio_snapshots``, ``positions``, ``trades``, ``decisions``, ``news_items``,
-``signals``, ``earnings_*``, ``llm_runs``, ``market_regime``). No Alpaca calls,
-no orders, no network on the hot path — the bot's scheduled jobs keep these
-tables fresh (sync_account every 5 min, prices daily, news every 15 min), so
-the terminal is as live as the bot itself and never blocks on a broker blip.
+``signals``, ``earnings_*``, ``llm_runs``, ``market_regime``). No orders, and
+the bot's scheduled jobs keep these tables fresh (sync_account every 5 min,
+prices daily, news every 15 min). One exception: ``_live_marks`` — a single
+cached Alpaca snapshot call that splices today's live price over the daily
+bars for the heatmap, tape, monitor and security quote. It fails open to the
+daily bars, so a broker blip never breaks a panel.
 
 All datetimes go out through ``_iso`` (explicit UTC) — same contract as
 ``api.main._iso_utc``: SQLite strips tz info on read and the browser would
@@ -16,9 +18,11 @@ from __future__ import annotations
 
 import math
 import re
+import threading
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
 from statistics import mean, pstdev
+from time import monotonic
 from typing import Any, Iterable
 from zoneinfo import ZoneInfo
 
@@ -59,6 +63,7 @@ from bot.db import (
 )
 from bot import core
 from bot.llm.tools import EARNINGS_BLACKOUT_DAYS
+from bot.performance import spy_bar_closes
 from bot.risk import appetite_profile
 
 router = APIRouter(prefix="/terminal", tags=["terminal"])
@@ -249,6 +254,56 @@ def _rel_vol(vols: list[tuple[date, float]] | None) -> tuple[float | None, float
     return last, avg, (last / avg if avg else None)
 
 
+# Live marks: one snapshot call serves every panel polling inside the TTL
+# (heatmap, tape and monitor poll every 15 s). A failed call serves daily bars
+# for a minute instead of retrying on every request.
+_LIVE_TTL_S = 10.0
+_LIVE_BACKOFF_S = 60.0
+_live_lock = threading.Lock()
+_live: dict[str, Any] = {"until": 0.0, "syms": frozenset(), "marks": {}}
+
+
+def _live_marks(tickers: Iterable[str] = ()) -> dict[str, tuple]:
+    """{ticker: (session date, price, trade time | None)} — see
+    ``AlpacaClient.session_marks``. Always fetches the whole terminal set
+    (universe + monitor) plus ``tickers``; {} when Alpaca is unreachable."""
+    want = {t for t in tickers if _TICKER_RX.match(t)}
+    with _live_lock:
+        now = monotonic()
+        if now < _live["until"] and want <= _live["syms"]:
+            return _live["marks"]
+        syms = frozenset(t for t in (*FULL_UNIVERSE, *DEFAULT_MONITOR, *MONITOR_EXTRA, *want) if _TICKER_RX.match(t))
+        try:
+            from bot.alpaca_client import AlpacaClient
+
+            marks, ttl = AlpacaClient().session_marks(sorted(syms)), _LIVE_TTL_S
+        except Exception as exc:  # fail open: panels fall back to daily bars
+            from loguru import logger
+
+            logger.warning("live marks unavailable, serving daily bars: {}", exc)
+            marks, ttl = {}, _LIVE_BACKOFF_S
+        _live.update(until=now + ttl, syms=syms, marks=marks)
+        return marks
+
+
+def _with_live(series: list[tuple[date, float]], mark: tuple | None) -> list[tuple[date, float]]:
+    """Daily closes with the live mark as the last point: any bar on/after the
+    mark's session is replaced, so 1D reads live price vs the prior close and
+    5D/1M/spark follow. A mark older than the newest bar is ignored."""
+    if not mark:
+        return series
+    day, px = mark[0], mark[1]
+    if series and day < series[-1][0]:
+        return series
+    return [p for p in series if p[0] < day] + [(day, px)]
+
+
+def _live_at(marks: dict[str, tuple], tickers: Iterable[str]) -> str | None:
+    """Newest in-session trade time among ``tickers`` (None outside 09:30–16:00 ET)."""
+    ts = [marks[t][2] for t in tickers if t in marks and marks[t][2] is not None]
+    return _iso(max(ts)) if ts else None
+
+
 def _chg(series: list[tuple[date, float]], back: int) -> float | None:
     """Fractional change over the last ``back`` observations."""
     if len(series) <= back:
@@ -423,7 +478,8 @@ def _daily_snapshots(s: Session, since: datetime | None = None) -> list[tuple[da
     by_day: dict[date, tuple[float, float | None, float]] = {}
     for at, equity, spy, cash in s.execute(q).all():
         by_day[_aware(at).astimezone(ET).date()] = (equity, spy, cash)
-    return [(d, e, sp, c) for d, (e, sp, c) in sorted(by_day.items())]
+    bars = spy_bar_closes(s)  # a finished session is benchmarked on SPY's close, not the snapshot's mark
+    return [(d, e, bars.get(d, sp), c) for d, (e, sp, c) in sorted(by_day.items())]
 
 
 def _trading_days_only(s: Session, days: list[tuple[date, float, float | None, float]]) -> list[tuple[date, float, float | None, float]]:
@@ -547,9 +603,10 @@ def monitor(tickers: str | None = Query(None, description="comma-separated; defa
             select(MarketRegime).order_by(desc(MarketRegime.as_of)).limit(30)
         ).all()
         macro = _macro_block(s)
+    marks = _live_marks(wanted)
     rows = []
     for t in wanted:
-        r = _quote_row(t, series.get(t, []), held=held, profiles=profiles, vols=vols.get(t))
+        r = _quote_row(t, _with_live(series.get(t, []), marks.get(t)), held=held, profiles=profiles, vols=vols.get(t))
         if r:
             r["group"] = _CORE_GROUPS.get(t) or (MONITOR_EXTRA[t][0] if t in MONITOR_EXTRA else "Other")
             rows.append(r)
@@ -566,7 +623,7 @@ def monitor(tickers: str | None = Query(None, description="comma-separated; defa
             "spark": [_r(v, 2) for v in hist],
             "as_of": _iso(regime.as_of),
         }
-    return {"rows": rows, "vix": vix, "macro": macro, "groups": _MONITOR_ORDER}
+    return {"rows": rows, "vix": vix, "macro": macro, "groups": _MONITOR_ORDER, "live_at": _live_at(marks, wanted)}
 
 
 _SPREAD_LEGS = {"T10Y2Y": ("DGS10", "DGS2"), "T10Y3M": ("DGS10", "DGS3MO")}
@@ -623,18 +680,20 @@ def _macro_block(s: Session) -> list[dict]:
 @router.get("/heatmap")
 def heatmap() -> dict:
     """Whole-universe 1D / 5D / 1M change grid, grouped by sector, with the
-    book's weight per name so the UI can outline what we own."""
+    book's weight per name so the UI can outline what we own. In session,
+    1D is the live last trade vs the prior close (``live_at`` set)."""
     since = datetime.now(timezone.utc) - timedelta(days=60)
     with SessionLocal() as s:
         series = _closes(s, FULL_UNIVERSE, since)
         positions = _held_positions(s)
         equity, _ = _equity_now(s, positions)
         profiles = _profiles(s, FULL_UNIVERSE)
+    marks = _live_marks(FULL_UNIVERSE)
     weights = {p.ticker: (p.market_value or 0) / equity for p in positions if equity}
     cells = []
     as_of = None
     for t in FULL_UNIVERSE:
-        ser = series.get(t)
+        ser = _with_live(series.get(t, []), marks.get(t))
         if not ser:
             continue
         as_of = max(as_of or ser[-1][0], ser[-1][0])
@@ -668,6 +727,7 @@ def heatmap() -> dict:
     unch = sum(1 for c in cells if c["chg_1d"] is not None and abs(c["chg_1d"]) <= band)
     return {
         "as_of": as_of.isoformat() if as_of else None,
+        "live_at": _live_at(marks, FULL_UNIVERSE),
         "cells": cells,
         "sectors": sorted(
             ({"sector": k, "avg_1d": _r(mean(v), 5), "count": len(v)} for k, v in sectors.items()),
@@ -739,8 +799,10 @@ def security(ticker: str, days: int = Query(730, ge=30, le=1825)) -> dict:
         raise HTTPException(404, f"no data for {ticker}")
 
     vol_series = [(d, bars[d][3]) for d, _ in ser if d in bars and bars[d][3] is not None]
+    # Live last trade for the header quote only; the chart keeps whole OHLC bars.
     quote = (
-        _quote_row(ticker, ser, held=held, profiles={ticker: profile} if profile else None, spark_n=60, vols=vol_series)
+        _quote_row(ticker, _with_live(ser, _live_marks([ticker]).get(ticker)), held=held,
+                   profiles={ticker: profile} if profile else None, spark_n=60, vols=vol_series)
         if ser else None
     )
     closes = [c for _, c in ser]
@@ -1092,6 +1154,9 @@ def risk() -> dict:
         "worst_day": _r(min(bot_r), 5) if bot_r else None,
         "up_days_pct": _r(sum(1 for r in bot_r if r > 0) / len(bot_r), 4) if bot_r else None,
         "positions": len(positions),
+        # What the 25-name cap counts: picks, not the core (place_buy's rule).
+        # The strip read "5 of 25" beside the brief's "4/25 slots used".
+        "slots_used": sum(1 for p in positions if not core.is_core(p.ticker)),
         "max_positions": LLM_MAX_POSITIONS,
         "top5_weight": _r(sum(w["weight"] for w in weights[:5]), 4),
         "hhi": _r(hhi, 4),
@@ -1118,7 +1183,9 @@ def brief() -> dict:
         held = [p.ticker for p in positions]
         equity, cash = _equity_now(s, positions)
         series = _closes(s, held + ["SPY", "QQQ"], now - timedelta(days=20))
-        days = _trading_days_only(s, _daily_snapshots(s, now - timedelta(days=14)))
+        all_days = _trading_days_only(s, _daily_snapshots(s))  # the series RISK's drawdown reads
+        since_day = (now - timedelta(days=14)).astimezone(ET).date()
+        days = [d for d in all_days if d[0] >= since_day]
         regime = s.scalars(select(MarketRegime).order_by(desc(MarketRegime.as_of)).limit(1)).first()
         last_run_any = s.scalars(select(LLMRun).order_by(desc(LLMRun.started_at)).limit(1)).first()
         last_run = s.scalars(
@@ -1173,7 +1240,21 @@ def brief() -> dict:
         if prev:
             contrib.append((p.ticker, (p.market_price - prev) * p.qty, p.market_price / prev - 1))
     day_pnl = sum(c[1] for c in contrib) if contrib else None
-    spy_1d = _chg(series.get("SPY", []), 1)
+    # SPY on the book's basis: a live mark vs the prior close while the newest
+    # bar is older than the mark. Bar-to-bar alone is the PRIOR session's move
+    # until the 16:30 ET refresh: on 2026-11-09 this read "vs SPY +0.27%"
+    # (Friday's bar) with SPY up 2.4%, so the book looked 155bp ahead while
+    # it was behind.
+    spy_ser = series.get("SPY", [])
+    spy_1d = _chg(spy_ser, 1)
+    spy_pos = next((p for p in positions if p.ticker == "SPY"), None)
+    live_spy = None  # (price, ET day it was marked)
+    if spy_pos and spy_pos.market_price and spy_pos.updated_at:
+        live_spy = (spy_pos.market_price, _aware(spy_pos.updated_at).astimezone(ET).date())
+    elif days and days[-1][2]:
+        live_spy = (days[-1][2], days[-1][0])  # SPY not held: the latest snapshot's mark
+    if spy_ser and live_spy and live_spy[1] > spy_ser[-1][0]:
+        spy_1d = live_spy[0] / spy_ser[-1][1] - 1
     if day_pnl is not None and equity:
         book_pct = day_pnl / equity
         rel = f" vs SPY {_pct(spy_1d)}" if spy_1d is not None else ""
@@ -1190,6 +1271,19 @@ def brief() -> dict:
         wk = days[-1][1] / days[0][1] - 1 if days[0][1] else None
         if wk is not None:
             add("perf", "up" if wk >= 0 else "down", f"Equity {_pct(wk)} over the last {len(days)} sessions to ${days[-1][1]:,.0f}.", at=days[-1][0])
+    # A selloff is a multi-week fact the 1-day and 10-session lines miss: on
+    # 2026-11-22 the book sat at its deepest drawdown on record and the brief
+    # led with a −0.08% weekend drift.
+    mdd, cur_dd = _max_drawdown([d[1] for d in all_days])
+    if cur_dd is not None and cur_dd <= -0.05:
+        peak_day, peak_eq = max(((d[0], d[1]) for d in all_days), key=lambda x: x[1])
+        spy_vals = [d[2] for d in all_days if d[2]]
+        spy_dd = spy_vals[-1] / max(spy_vals) - 1 if spy_vals else None
+        add("perf", "down",
+            f"Drawdown {_pct(cur_dd)} from the ${peak_eq:,.0f} peak on {peak_day:%b %d}"
+            + (" — the deepest on record" if mdd is not None and cur_dd <= mdd + 1e-9 else "")
+            + (f"; SPY is {_pct(spy_dd)} from its high over the same period." if spy_dd is not None else "."),
+            at=all_days[-1][0])
 
     # --- is the automation actually running? ----------------------------
     # Statuses like "sell @ midday" or "next premarket in 3h" are promises the
@@ -1245,13 +1339,17 @@ def brief() -> dict:
                 action, then = "MANUAL SELL", f"nothing will sell it ({idle}) — sell manually"
             add("risk", "down", f"{p.ticker} is {which} — {then}.", p.ticker, severity=3,
                 metrics={**m, "action": action, "reason": idle if action == "MANUAL SELL" else None}, at=p_at)
-        elif d_cut is not None and d_cut < 0.02:
+        # Near a level: name the binding guard here too. MSFT on 2026-11-20
+        # read "1.2% above the cut" while its trailing stop was 0.8% away.
+        elif g["guard_kind"] == "cut" and d_cut < 0.02:
             add("risk", "warn",
                 f"{p.ticker} is {d_cut * 100:.1f}% above the midday −{g['cut_pct'] * 100:.0f}% cut (${cut:,.2f})"
                 + (" — next midday scan sells it below that." if bot_active else "."),
                 p.ticker, severity=1, metrics={**m, "action": "WATCH cut"}, at=p_at)
-        elif d_stop is not None and d_stop < 0.02:
-            add("risk", "warn", f"{p.ticker} sits {d_stop * 100:.1f}% above its {trail * 100:.0f}% trailing stop (${stop:,.2f}).",
+        elif g["guard_kind"] == "stop" and d_stop < 0.02:
+            add("risk", "warn",
+                f"{p.ticker} sits {d_stop * 100:.1f}% above its {trail * 100:.0f}% trailing stop (${stop:,.2f})"
+                + (" — the next 5-min sync sells it below that." if g["stop_enforced_by"] == "synthetic" else "."),
                 p.ticker, severity=1, metrics={**m, "action": "WATCH stop"}, at=p_at)
     sec: dict[str, float] = defaultdict(float)
     for p in positions:
@@ -1295,11 +1393,15 @@ def brief() -> dict:
         if regime.breadth_pct is not None:
             b_ = regime.breadth_pct if regime.breadth_pct > 1 else regime.breadth_pct * 100
             bits.append(f"breadth {b_:.0f}% > 50DMA")
+        vs_200d = (regime.meta or {}).get("spy_vs_200d")
+        if vs_200d is not None:
+            bits.append(f"SPY {_pct(vs_200d)} vs 200DMA")
         if regime.t10y2y is not None:
             # In bp, the unit the market monitor uses for the same spread.
             bits.append(f"2s10s {'+' if regime.t10y2y > 0 else '−' if regime.t10y2y < 0 else ''}{abs(regime.t10y2y) * 100:.0f}bp")
         tone = {"risk_on": "up", "risk_off": "down"}.get(regime.regime_label or "", "info")
-        suffix = " — sizes halve and only 1 new name/day." if regime.regime_label == "risk_off" else "."
+        suffix = (" — buy sizes and the core target halve, 1 new name/day."
+                  if regime.regime_label == "risk_off" else ".")
         add("macro", tone, " · ".join(bits) + suffix, at=regime.as_of)
 
     # --- flow ------------------------------------------------------------

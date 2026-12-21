@@ -64,6 +64,20 @@ def _fred_latest(series_id: str, *, lookback_rows: int = 20) -> list[tuple[str, 
         return []
 
 
+def _yahoo_vix() -> list[tuple[str, float | None]]:
+    """Recent (date, VIX close) pairs from Yahoo, today's close included.
+    FRED posts VIXCLS the next morning: on the evening of 2026-11-05 (SPY
+    −4.3%, VIX 28) the 17:20 ET snapshot still read the prior day's 16.6 and
+    labelled the session risk_on. [] on any failure — FRED alone still works."""
+    try:
+        import yfinance as yf
+        closes = yf.Ticker("^VIX").history(period="15d", interval="1d")["Close"].dropna()
+        return [(ts.date().isoformat(), float(v)) for ts, v in closes.items()]
+    except Exception as exc:
+        logger.warning("Yahoo ^VIX fetch error: {}", exc)
+        return []
+
+
 def _last_non_null(rows: list[tuple[str, float | None]]) -> float | None:
     for _, v in reversed(rows):
         if v is not None:
@@ -71,8 +85,10 @@ def _last_non_null(rows: list[tuple[str, float | None]]) -> float | None:
     return None
 
 
-def _spy_ma_ratio(session) -> float | None:
-    """SPY 50d MA / 200d MA - 1.0. >0 = uptrend regime."""
+def _spy_trend(session) -> tuple[float | None, float | None]:
+    """``(50d MA / 200d MA − 1, last close / 200d MA − 1)`` for SPY. The MA
+    ratio is the slow trend (>0 = uptrend); the close's gap to the 200d MA is
+    the fast one — it turns in days, the ratio in months."""
     rows = session.execute(
         select(PriceHistory.close)
         .where(PriceHistory.ticker == "SPY")
@@ -81,12 +97,12 @@ def _spy_ma_ratio(session) -> float | None:
     ).all()
     closes = [r[0] for r in rows]
     if len(closes) < 200:
-        return None
+        return None, None
     ma50 = sum(closes[:50]) / 50
     ma200 = sum(closes[:200]) / 200
     if ma200 <= 0:
-        return None
-    return ma50 / ma200 - 1.0
+        return None, None
+    return ma50 / ma200 - 1.0, closes[0] / ma200 - 1.0
 
 
 def _breadth(session, tickers: Iterable[str]) -> float | None:
@@ -113,21 +129,34 @@ def _breadth(session, tickers: Iterable[str]) -> float | None:
 
 
 def _label(vix: float | None, spy_trend: float | None, t10y2y: float | None,
-           breadth_pct: float | None) -> str:
+           breadth_pct: float | None, spy_vs_200d: float | None = None) -> str:
     """Three-bucket label from the snapshot.
 
     risk_off: stressed market — VIX hot OR breadth thin OR yield curve deeply
               inverted while SPY is in a downtrend.
     risk_on:  calm + broad-based + uptrend.
     neutral:  everything else.
+
+    SPY closing under its 200d MA costs a point and voids the uptrend bonus.
+    Without it the 50/200 MA ratio (+4%, months from turning) paid +2 all the
+    way down: on 2026-11-20 — SPY −11% from its high, VIX 36, breadth 30% —
+    the label still read neutral, so the core stayed at full size and execute
+    bought two names at the dial's maximum. Replayed over 321 sessions the old
+    rule was risk_off on 2 days (after the March 2026 low); this one on 16, in
+    two blocks (Mar 19 – Apr 7, and from Nov 18).
     """
     score = 0
     if vix is not None:
         if vix > 25:    score -= 2
         elif vix > 20:  score -= 1
         elif vix < 15:  score += 1
+    # ponytail: no hysteresis around the 200d line (3 risk_off flips in the
+    # replay); add a band if the core starts round-tripping on it.
+    below_200d = spy_vs_200d is not None and spy_vs_200d < 0
+    if below_200d:
+        score -= 1
     if spy_trend is not None:
-        if spy_trend > 0.02:   score += 2
+        if spy_trend > 0.02 and not below_200d: score += 2
         elif spy_trend < -0.02: score -= 2
     if breadth_pct is not None:
         if breadth_pct > 65:   score += 1
@@ -146,7 +175,9 @@ def _label(vix: float | None, spy_trend: float | None, t10y2y: float | None,
 
 def compute_today() -> dict:
     """Compute snapshot + persist. Returns a dict the API can serve."""
-    vix_rows = _fred_latest("VIXCLS")
+    # One row per date: FRED's history, with Yahoo's fresher closes on top.
+    yahoo_vix = [(d, v) for d, v in _yahoo_vix() if v is not None]
+    vix_rows = sorted({**dict(_fred_latest("VIXCLS")), **dict(yahoo_vix)}.items())
     t10y_rows = _fred_latest("T10Y2Y")
     vix_now = _last_non_null(vix_rows)
     vix_5d = None
@@ -157,9 +188,9 @@ def compute_today() -> dict:
     t10y2y = _last_non_null(t10y_rows)
 
     with SessionLocal.begin() as s:
-        spy_trend = _spy_ma_ratio(s)
+        spy_trend, spy_vs_200d = _spy_trend(s)
         breadth_pct = _breadth(s, EQUITY_UNIVERSE)
-        label = _label(vix_now, spy_trend, t10y2y, breadth_pct)
+        label = _label(vix_now, spy_trend, t10y2y, breadth_pct, spy_vs_200d)
         snap = MarketRegime(
             as_of=datetime.now(timezone.utc),
             vix=vix_now,
@@ -168,16 +199,18 @@ def compute_today() -> dict:
             t10y2y=t10y2y,
             breadth_pct=breadth_pct,
             regime_label=label,
-            meta={"sources": {"vix": "FRED VIXCLS", "t10y2y": "FRED T10Y2Y"}},
+            meta={"sources": {"vix": "Yahoo ^VIX" if yahoo_vix else "FRED VIXCLS", "t10y2y": "FRED T10Y2Y"},
+                  "vix_date": next((d for d, v in reversed(vix_rows) if v is not None), None),
+                  "spy_vs_200d": round(spy_vs_200d, 4) if spy_vs_200d is not None else None},
         )
         s.add(snap)
     logger.info(
-        "regime: vix={} dvix5={} spy_trend={} t10y2y={} breadth={}% -> {}",
-        vix_now, vix_5d, spy_trend, t10y2y, breadth_pct, label,
+        "regime: vix={} dvix5={} spy_trend={} spy_vs_200d={} t10y2y={} breadth={}% -> {}",
+        vix_now, vix_5d, spy_trend, spy_vs_200d, t10y2y, breadth_pct, label,
     )
     return {
         "vix": vix_now, "vix_5d_change": vix_5d,
-        "spy_trend": spy_trend, "t10y2y": t10y2y,
+        "spy_trend": spy_trend, "spy_vs_200d": spy_vs_200d, "t10y2y": t10y2y,
         "breadth_pct": breadth_pct, "regime_label": label,
     }
 
@@ -195,6 +228,7 @@ def latest() -> dict | None:
         "vix": row.vix,
         "vix_5d_change": row.vix_5d_change,
         "spy_trend": row.spy_trend,
+        "spy_vs_200d": (row.meta or {}).get("spy_vs_200d"),
         "t10y2y": row.t10y2y,
         "breadth_pct": row.breadth_pct,
         "regime_label": row.regime_label,

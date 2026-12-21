@@ -195,12 +195,18 @@ def portfolio_metrics(*, live_prices: dict[str, float] | None = None,
                       now: datetime | None = None) -> dict[str, float | str | None]:
     now = now or datetime.now(timezone.utc)
     today = today_ny(now)
+    # "Today" starts at the prior weekday's last snapshot. Weekend rows carry
+    # Sunday-night overnight marks: on Mon 2026-11-09 a midnight baseline read
+    # +1.25% for a session that was +1.9% from Friday.
+    last_weekday = today - timedelta(days=1)
+    while last_weekday.weekday() >= 5:
+        last_weekday -= timedelta(days=1)
+    cutoff = datetime.combine(last_weekday + timedelta(days=1), datetime.min.time(), tzinfo=NY).astimezone(timezone.utc)
     with SessionLocal() as s:
         reg = s.scalars(select(MarketRegime).order_by(desc(MarketRegime.as_of)).limit(1)).first()
-        snaps = s.scalars(select(PortfolioSnapshot).order_by(desc(PortfolioSnapshot.at)).limit(400)).all()
-    latest = snaps[0] if snaps else None
-    prior = next((x for x in snaps if (x.at if x.at.tzinfo else x.at.replace(tzinfo=timezone.utc))
-                  .astimezone(NY).date() < today), None)
+        latest = s.scalars(select(PortfolioSnapshot).order_by(desc(PortfolioSnapshot.at)).limit(1)).first()
+        prior = s.scalars(select(PortfolioSnapshot).where(PortfolioSnapshot.at < cutoff)
+                          .order_by(desc(PortfolioSnapshot.at)).limit(1)).first()
     spy = symbol_metrics(["SPY"], live_prices=live_prices, now=now).get("SPY", {})
     return {
         "vix": reg.vix if reg else None,

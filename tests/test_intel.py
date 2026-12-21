@@ -96,7 +96,9 @@ def test_digest_day_pnl_driver_mover_and_earnings_dates():
 
     d = intel.digest()
     assert d["day_pnl"] == 1000.0 and d["day_pnl_pct"] == 1.0
-    assert d["spy_day_pct"] == 0.5 and d["vs_spy_pts"] == 0.5
+    # Both sessions have a SPY bar, so the benchmark is close-to-close
+    # (498 → 500), not the snapshots' marks (500 → 502.5).
+    assert d["spy_day_pct"] == 0.4 and d["vs_spy_pts"] == 0.6
     assert d["top_driver"] == {"symbol": "AAPL", "pnl_usd": -400.0, "pct": -2.0}
     assert d["top_mover"] == {"symbol": "NVDA", "day_pct": 10.0}
     assert d["upcoming"] == [
@@ -180,6 +182,39 @@ def test_drift_flags_cash_and_sector_breaches_and_records_events():
     midday = prompts.user_prompt_for("midday")
     assert "Rulebook audit" in midday and "Sector concentration" in midday and "log_decision" in midday
     assert "Rulebook audit" not in prompts.user_prompt_for("close")
+
+
+def test_finished_sessions_are_benchmarked_on_spy_closes_and_today_on_the_live_mark(client):
+    from bot import performance
+    tue, wed, thu = date(2026, 11, 3), date(2026, 11, 4), date(2026, 11, 5)
+    at = lambda d, h: datetime(d.year, d.month, d.day, h, tzinfo=timezone.utc)  # noqa: E731
+    with SessionLocal.begin() as s:
+        _series(s, "SPY", [720.0, 730.0], wed)  # bars for Tue and Wed; Thu's isn't in yet
+        # The snapshot marks are the IEX-midpoint kind: 3% off the close either way.
+        s.add(PortfolioSnapshot(at=at(tue, 21), equity=100_000, cash=10_000, buying_power=0, spy_close=700.0))
+        s.add(PortfolioSnapshot(at=at(wed, 21), equity=101_000, cash=10_000, buying_power=0, spy_close=760.0))
+        s.add(PortfolioSnapshot(at=at(thu, 15), equity=102_000, cash=10_000, buying_power=0, spy_close=737.3))
+        # SPY is held and marked today: the brief must compare the book with
+        # SPY's move today (737.3 / 730), not Wednesday's bar (730 / 720).
+        s.add(Position(ticker="SPY", qty=10, avg_cost=700, market_price=737.3, market_value=7373,
+                       unrealized_pnl=373, peak_price=740, opened_at=at(tue, 15), updated_at=datetime.now(timezone.utc)))
+    with SessionLocal() as s:
+        assert performance.daily_equity_vs_spy(s) == [(tue, 100_000, 720.0), (wed, 101_000, 730.0), (thu, 102_000, 737.3)]
+        assert [d[2] for d in intel.term._daily_snapshots(s)] == [720.0, 730.0, 737.3]
+    brief = client.get("/terminal/brief").json()
+    book = 10 * (737.3 - 730.0) / 102_000
+    assert brief["rel_spy_1d"] == pytest.approx(book - 0.01, abs=1e-5)
+    assert "vs SPY +1.00%" in next(i["text"] for i in brief["items"] if i["kind"] == "perf")
+
+
+def test_regime_reads_the_same_day_vix_when_yahoo_has_it(monkeypatch):
+    from bot.signals import regime
+    fred = [("2026-11-03", 20.8), ("2026-11-04", 16.6)]  # FRED posts a close the next morning
+    monkeypatch.setattr(regime, "_fred_latest", lambda sid, **kw: fred if sid == "VIXCLS" else [])
+    monkeypatch.setattr(regime, "_yahoo_vix", lambda: [("2026-11-04", 16.6), ("2026-11-05", 28.2)])
+    assert regime.compute_today()["vix"] == 28.2
+    monkeypatch.setattr(regime, "_yahoo_vix", lambda: [])  # Yahoo down: FRED alone still works
+    assert regime.compute_today()["vix"] == 16.6
 
 
 def test_drift_watch_levels_and_synthetic_protection():

@@ -28,7 +28,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { term, type MacroRow, type MonitorResp, type QuoteRow } from "@/lib/api";
+import { LIVE_POLL_MS, term, type MacroRow, type MonitorResp, type QuoteRow } from "@/lib/api";
 import { fmtChg, fmtNum, fmtPx } from "@/lib/format";
 import { Empty, Flash, Panel, RangeBar, Seg, Skeleton, Spark } from "./ui";
 import s from "./MarketMonitor.module.css";
@@ -543,7 +543,7 @@ export function MarketMonitor({ className = "", style }: { className?: string; s
     ro.observe(el);
     roRef.current = ro;
   }, []);
-  const { data, isLoading, isError } = useQuery({ queryKey: ["monitor"], queryFn: () => term.monitor(), refetchInterval: 60_000 });
+  const { data, isLoading, isError } = useQuery({ queryKey: ["monitor"], queryFn: () => term.monitor(), refetchInterval: LIVE_POLL_MS });
 
   const rows = useMemo(() => {
     const m = new Map<string, Row>();

@@ -56,7 +56,7 @@ from bot.llm import memory
 from bot.llm import tools as base
 from bot.llm.tools import ToolError
 from bot.manual_trade import ManualTradeError, manual_trade
-from bot.performance import despike_equity
+from bot.performance import despike_equity, spy_bar_closes
 from bot.risk import RISK_APPETITE_KEY, appetite_profile
 from bot.signals import regime as regime_mod
 
@@ -378,12 +378,14 @@ def _equity_daily(days: int) -> list[dict]:
             .where(PortfolioSnapshot.at >= since)
             .order_by(PortfolioSnapshot.at)
         ).all()
+        bars = spy_bar_closes(s)
     by_day: dict[str, dict] = {}
     for r in despike_equity(rows):
         if r.spy_close is None:
             continue
         by_day[r.at.date().isoformat()] = {
-            "date": r.at.date().isoformat(), "equity": r.equity, "spy_close": r.spy_close,
+            "date": r.at.date().isoformat(), "equity": r.equity,
+            "spy_close": bars.get(r.at.date(), r.spy_close),
         }
     return list(by_day.values())
 

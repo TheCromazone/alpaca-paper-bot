@@ -477,15 +477,15 @@ def _fire_loop(r: Rule, state: dict, src: str) -> tuple[bool, dict]:
     return True, {}
 
 
-def _run_brief(trigger: str) -> None:
+def _run_brief(trigger: str, wrap=None) -> None:
     from bot.routines import flash  # lazy: pulls in the LLM runner
     try:
-        flash.run(trigger)
+        (wrap or (lambda fn: fn()))(lambda: flash.run(trigger))
     except Exception:
         logger.exception("flash brief failed")
 
 
-def _process(r: Rule, cache: dict, now: datetime) -> bool:
+def _process(r: Rule, cache: dict, now: datetime, brief_wrap=None) -> bool:
     met, state = evaluate(r, cache)
     prior = r.last_state or {}
     for k in ("refused_at", "refusal"):  # carry the refusal throttle forward
@@ -504,7 +504,7 @@ def _process(r: Rule, cache: dict, now: datetime) -> bool:
             fired = True
         elif r.kind == "brief":
             trigger = f"rule #{r.id} \"{r.name}\": {describe(r)}. Observed: {_observed(state)}"
-            threading.Thread(target=_run_brief, args=(trigger,), daemon=True,
+            threading.Thread(target=_run_brief, args=(trigger, brief_wrap), daemon=True,
                              name=f"brief-rule-{r.id}").start()
             events.record("brief", src, f"Flash brief started: {r.name}", detail=trigger,
                           severity=r.severity, ref=r.id, payload={"rule_id": r.id})
@@ -527,23 +527,28 @@ def _process(r: Rule, cache: dict, now: datetime) -> bool:
     return fired
 
 
-def evaluate_all() -> dict:
+def evaluate_all(brief_wrap=None) -> dict:
     """Every 5 min from ``bot.main._agent_tick``. No active rules → no
     broker call at all. Loops are only evaluated while the market is open,
     so a ``crosses_*`` Loop compares the last regular-hours value with the
-    next one instead of losing an overnight cross to a closed market."""
+    next one instead of losing an overnight cross to a closed market.
+
+    Briefs wait for the open too: "account down 1.5% today" stays true all
+    evening, so on 2026-11-19/20 it re-ran the same LLM brief at 20:05, 18:20
+    and 22:25 ET (4 of its 8 fires) on a session that was over. ``brief_wrap``
+    runs a fired brief — the scheduler passes its retry-on-fallback wrapper."""
     with SessionLocal() as s:
         rules = list(s.scalars(select(Rule).where(Rule.status == "active").order_by(Rule.id)).all())
     if not rules:
         return {"checked": 0, "fired": 0}
-    if any(r.kind == "loop" for r in rules):
+    if any(r.kind in ("loop", "brief") for r in rules):
         try:
             market_open = bool(tools._alpaca().market_is_open())
         except Exception as exc:
-            logger.warning("rules: market clock failed, skipping Loops: {}", exc)
+            logger.warning("rules: market clock failed, skipping Loops and briefs: {}", exc)
             market_open = False
         if not market_open:
-            rules = [r for r in rules if r.kind != "loop"]
+            rules = [r for r in rules if r.kind not in ("loop", "brief")]
     if not rules:
         return {"checked": 0, "fired": 0}
     cache = snapshot(rules)
@@ -551,7 +556,7 @@ def evaluate_all() -> dict:
     fired = 0
     for r in rules:
         try:
-            fired += _process(r, cache, now)
+            fired += _process(r, cache, now, brief_wrap)
         except Exception:
             logger.exception("rule {} ({}) evaluation failed", r.id, r.kind)
     return {"checked": len(rules), "fired": fired}

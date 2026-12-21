@@ -9,7 +9,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { API_BASE, api, term, type UniverseRow } from "@/lib/api";
+import { API_BASE, LIVE_POLL_MS, api, priceStamp, term, type UniverseRow } from "@/lib/api";
 import { fmtAge, fmtChg, fmtClock, fmtPx, tone } from "@/lib/format";
 import { BOT_STALE_MS, marketSession, useNow } from "./ui";
 import { AgentSettings, PauseSwitch, PendingChip } from "@/components/agent/Chrome";
@@ -477,9 +477,9 @@ function Tape({ items }: { items: TapeItem[] }) {
 }
 
 export function StatusBar() {
-  const { data: heat } = useQuery({ queryKey: ["heatmap"], queryFn: term.heatmap, refetchInterval: 60_000 });
+  const { data: heat } = useQuery({ queryKey: ["heatmap"], queryFn: term.heatmap, refetchInterval: LIVE_POLL_MS });
   const { data: regime } = useQuery({ queryKey: ["regime"], queryFn: api.regime, refetchInterval: 300_000, retry: false });
-  const { data: monitor } = useQuery({ queryKey: ["monitor"], queryFn: () => term.monitor(), refetchInterval: 60_000 });
+  const { data: monitor } = useQuery({ queryKey: ["monitor"], queryFn: () => term.monitor(), refetchInterval: LIVE_POLL_MS });
   const { ms, ok } = useApiLatency();
   const cells = (heat?.cells ?? []).filter((c) => c.chg_1d != null);
   const markets: TapeItem[] = useMemo(() => {
@@ -516,8 +516,8 @@ export function StatusBar() {
         <span className="num">{ms != null ? `${ms}ms` : ok === false ? "down" : "…"}</span>
       </div>
       <div className="seg hide-sm">
-        <span className="label">Close</span>
-        <span className="num">{heat?.as_of ?? "—"}</span>
+        <span className="label">{heat?.live_at ? "Live" : "Close"}</span>
+        <span className="num">{heat ? priceStamp(heat.live_at, heat.as_of).replace(/^(live|close) /, "") : "—"}</span>
       </div>
       {label && (
         <div className="seg">

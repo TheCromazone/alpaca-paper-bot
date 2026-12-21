@@ -19,7 +19,7 @@ import { api, term, type QuoteRow, type RiskGuard, type RiskResp } from "@/lib/a
 import { fmtChg, fmtNum, fmtPx, fmtSignedUSD, tone } from "@/lib/format";
 import { Empty, Panel, Skeleton, useNow } from "./ui";
 import { DataAge } from "./DataAge";
-import { useHeldMonitor, usePositions } from "./useHeld";
+import { etDay, useHeldMonitor, usePositions } from "./useHeld";
 import { useCaps } from "./useCaps";
 import s from "./PortMonitor.module.css";
 
@@ -179,6 +179,10 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
       const q = quotes.get(p.ticker);
       const g = guards.get(p.ticker);
       const last = p.market_price || q?.last || 0;
+      // 1D on the BRIEF's basis: the live mark vs the prior close. The monitor's
+      // bars only gain today's close at 16:30 ET, so until then its newest bar
+      // IS the prior close and its own chg_1d is the session before.
+      const base = q && finite(q.last) && last ? (now && q.as_of < etDay(new Date(now).toISOString()) ? q.last : q.prev) : null;
       const stopPx = g?.stop_price ?? p.stop_price;
       const cutPx = g?.cut_price ?? p.avg_cost * 0.93;
       // the API's binding guard is the single source (BRIEF shows the same numbers)
@@ -208,8 +212,8 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
         qty: p.qty,
         avg: p.avg_cost,
         last,
-        chg1d: q?.chg_1d ?? null,
-        day: q && finite(q.last) && finite(q.prev) ? p.qty * (q.last - q.prev) : null,
+        chg1d: finite(base) && base > 0 ? last / base - 1 : (q?.chg_1d ?? null),
+        day: finite(base) ? p.qty * (last - base) : null,
         mv: p.market_value,
         w: equity ? p.market_value / equity : null,
         pnl: p.unrealized_pnl,
@@ -576,7 +580,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
     <Panel
       code="PORT"
       title="Portfolio monitor"
-      sub={n ? `${n} / ${risk.data?.max_positions ?? 25} positions · ${sort.k === "status" ? "needs attention first" : `by ${COLS.find((c) => c.k === sort.k)?.label.toLowerCase() ?? sort.k}`}` : undefined}
+      sub={n ? `${n} positions · ${risk.data?.slots_used ?? n}/${risk.data?.max_positions ?? 25} slots · ${sort.k === "status" ? "needs attention first" : `by ${COLS.find((c) => c.k === sort.k)?.label.toLowerCase() ?? sort.k}`}` : undefined}
       className={className}
       style={style}
       flush

@@ -270,11 +270,14 @@ def portfolio_summary() -> dict:
     try:
         acct = _alpaca().account()
         live_positions = _alpaca().positions()
-        spy_close: float | None = None
-        try:
-            spy_close = _alpaca().latest_quotes(["SPY"]).get("SPY")
-        except Exception:
-            pass
+        # Same rule as the sync's snapshot mark: the held SPY position's last
+        # trade; the IEX quote midpoint only when SPY isn't held.
+        spy_close: float | None = next((p.market_price for p in live_positions if p.symbol == "SPY"), None)
+        if not spy_close:
+            try:
+                spy_close = _alpaca().latest_quotes(["SPY"]).get("SPY")
+            except Exception:
+                pass
 
         sectors: dict[str, float] = {}
         for p in live_positions:
@@ -677,8 +680,14 @@ def regime_today() -> dict:
     return {
         "as_of": _iso_utc(row.as_of),
         "vix": row.vix,
+        # The session the VIX close belongs to (null on snapshots older than
+        # 2026-11-09): the snapshot time alone hid a 2-session-old VIX.
+        "vix_date": (row.meta or {}).get("vix_date"),
         "vix_5d_change": row.vix_5d_change,
         "spy_trend": row.spy_trend,
+        # SPY's last close vs its 200d MA (null before 2026-11-22): below zero
+        # voids the label's uptrend bonus.
+        "spy_vs_200d": (row.meta or {}).get("spy_vs_200d"),
         "t10y2y": row.t10y2y,
         "breadth_pct": row.breadth_pct,
         "regime_label": row.regime_label,

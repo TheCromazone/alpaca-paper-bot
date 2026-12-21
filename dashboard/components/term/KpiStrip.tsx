@@ -176,7 +176,7 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
   const spyItd = P?.benchmark.spy_return_pct ?? S?.spy_return_pct ?? null;
   const alpha = P?.benchmark.alpha_pct ?? S?.alpha_pct ?? null;
   const cashPct = R?.cash_pct ?? (S && S.equity ? S.cash / S.equity : null);
-  const nPos = R?.positions ?? S?.position_count ?? null;
+  const nPos = R?.slots_used ?? R?.positions ?? S?.position_count ?? null;
   const maxPos = R?.max_positions ?? 25;
   const rz = P?.realized;
   const rg = G ? (REGIME[G.regime_label] ?? { text: String(G.regime_label).replace(/_/g, " ").toUpperCase(), color: "var(--ink-2)", bg: "transparent", border: "var(--line-2)" }) : null;
@@ -514,10 +514,10 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
       <Tile
         href="/risk"
         label="Regime"
-        title={G ? `As of ${monDay(etDay(G.as_of ?? ""))} · VIX 5-day change ${signed(G.vix_5d_change)} · breadth ${finite(G.breadth_pct) ? `${G.breadth_pct.toFixed(0)}%` : "—"}` : undefined}
+        title={G ? `As of ${monDay(etDay(G.as_of ?? ""))} · VIX 5-day change ${signed(G.vix_5d_change)} · breadth ${finite(G.breadth_pct) ? `${G.breadth_pct.toFixed(0)}%` : "—"}${finite(G.spy_vs_200d) ? ` · SPY ${fmtChg(G.spy_vs_200d)} vs its 200-day MA` : ""}` : undefined}
         loading={regime.isLoading}
         value={rg ? <span className={s.regimeChip} style={{ color: rg.color, background: rg.bg, borderColor: rg.border }}>{rg.text}</span> : <span>—</span>}
-        sub={<KV k="VIX" v={finite(G?.vix) ? fmtNum(G?.vix, 2) : "—"} />}
+        sub={<KV k={G?.vix_date ? `VIX ${monDay(G.vix_date)}` : "VIX"} v={finite(G?.vix) ? fmtNum(G?.vix, 2) : "—"} />}
         band={
           <Band left={<>VIX, 30 days</>} right={<>┄ 20 stress</>}>
             {vix?.spark?.length ? <MicroLine lines={[{ data: vix.spark, color: "var(--ink-2)" }]} refLine={20} refAlways /> : null}

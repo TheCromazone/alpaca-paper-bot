@@ -26,9 +26,9 @@ routine is skipped (JobRun status `skipped`) on NYSE holidays.
 | `close` (Mon-Fri 16:00) | log only | append day P/L to `research_log.md` |
 | `weekly_review` (Fri 17:00) | post-mortem | propose strategy.md edits in plain text — user applies manually |
 
-A routine whose `LLMRun` ends `failed` on a transient provider error (Codex "overloaded", expired token, connection) is re-run with backoff (+10, +15, +25 min — `LLM_ROUTINE_RETRY_DELAYS_SECONDS`) by `bot/main.py:_run_llm_with_retry`; our own faults (iteration ceiling, budget halt) are not retried. The last retry runs on the local Ollama model (`LLM_FALLBACK_PROVIDER`, `bot/llm/ollama_client.py:RoutineClient`, via `runner.provider_override`), and a quota error (`usage_limit_reached`) switches to it at once — LLMRun.model then reads `qwen3.8:27b`. A run with no tool call and no text is recorded `failed`, not `ok`.
+A routine whose `LLMRun` ends `failed` on a transient provider error (Codex "overloaded", expired token, connection) is re-run with backoff (+10, +15, +25 min — `LLM_ROUTINE_RETRY_DELAYS_SECONDS`) by `bot/main.py:_run_llm_with_retry`; our own faults (iteration ceiling, budget halt) are not retried. The last retry runs on the local Ollama model (`LLM_FALLBACK_PROVIDER`, `bot/llm/ollama_client.py:RoutineClient`, via `runner.provider_override`), and a quota error (`usage_limit_reached`) switches to it at once — LLMRun.model then reads `qwen3.8:27b`. A run with no tool call and no text is recorded `failed`, not `ok`. Runs that can't wait — the premarket catch-up and rule-fired flash briefs — use `_run_llm_with_retry(..., backoff=False)`: one attempt, then at most one more, at once, on the fallback (they ran bare until 2026-11-22; the Codex weekly quota of Nov 12–18 cost five premarkets).
 
-**Execute catches up a missed premarket.** The PC is often asleep at 07:00 ET (4 of 11 sessions, Oct 26 – Nov 9 2026), so `_llm_execute` first runs premarket (one attempt, no backoff) when `_premarket_done_today()` finds no `ok` premarket LLMRun for the New York date; `_PREMARKET_LOCK` makes it wait out one in flight. Expect execute's LLMRun to start a few minutes after 09:30 ET on those days.
+**Execute catches up a missed premarket.** The PC is often asleep at 07:00 ET (4 of 11 sessions, Oct 26 – Nov 9 2026), so `_llm_execute` first runs premarket (one attempt, no backoff) when `_premarket_done_today()` finds no `ok` premarket LLMRun for the New York date; `_PREMARKET_LOCK` makes it wait out one in flight. Expect execute's LLMRun to start a few minutes after 09:30 ET on those days. Premarket and execute also call `_catch_up_regime()` first: a regime row older than 26 h (the 17:20 ET job runs every day) means the PC slept through it, so prices and regime are refreshed before the routine sizes off them.
 
 `bot/llm/tools.py` is **the trust boundary** — caps are enforced in handler code, **not** in prompts. The model proposes; tools verify and execute. If you're tempted to relax a cap by tweaking a prompt, fix it in `tools.py` instead. Two layers of caps:
 
@@ -145,6 +145,9 @@ research behind it: `docs/research/2026-10-13-platform-teardown.md`.
   Loop orders go through the same handlers as `loop:<id>` (AUTO) or queue
   (APPROVE, default). Brief rules fire the `flash` routine
   (`bot/routines/flash.py`, premarket's research toolbox, never trades).
+  Loops and briefs are evaluated only while the market is open (a level
+  condition like "account down 1.5% today" stays true all evening and re-ran
+  the brief every cooldown); alerts are plain events and run around the clock.
 - **Sleeves** — `Trade.sleeve` (`llm|loop|desk|user|synthetic|mcp|quant`,
   NULL = llm) from `control.sleeve()`; per-sleeve P/L in `/lab/sleeves`.
 - **Replay** — `LLMRun.transcript` (every text/tool step, clipped) written by
@@ -191,6 +194,27 @@ Ideas ported from virattt/ai-hedge-fund and HKUDS/Vibe-Trading.
   momentum has history to bench.
 - `bot/performance.py:risk_adjusted` — Sharpe, Sortino, max DD, Calmar,
   beta, alpha, TE, IR vs SPY on weekday closes; in `get_performance_stats`.
+- **The SPY benchmark** (2026-11-09). A finished session is benchmarked on
+  SPY's daily bar: every daily reader takes
+  `performance.spy_bar_closes(s).get(day, snapshot_mark)`
+  (`daily_equity_vs_spy`, `terminal._daily_snapshots`, `intel._session_days`,
+  the Desk's `_equity_daily`). `portfolio_snapshots.spy_close` only stands in
+  for a day whose bar isn't in yet, and the sync now stamps it with the held
+  SPY position's mark; the IEX quote midpoint it used before was >0.25% off
+  the close on 31 of 134 days (worst 3.75%), which halved the measured beta
+  and doubled the tracking error. Don't compute a "vs SPY" number from
+  `latest_quotes`.
+- **"Today"** is a live mark vs the prior session's close for the book and
+  for SPY alike: `terminal.brief` (`rel_spy_1d`, which the KPI strip shows),
+  PORT's 1D / DAY P&L (`PortMonitor.tsx`), `metrics.symbol_metrics`. HEAT, the
+  tape, WEI and the security quote are live too: `api/terminal.py:_live_marks`
+  (one cached Alpaca IEX snapshot call, 10 s TTL, 60 s back-off on failure)
+  splices today's last trade over the daily bars via `_with_live`, and the
+  panels poll every `LIVE_POLL_MS` (15 s). Outside 09:30–16:00 ET the mark is
+  the IEX daily bar's close, so nothing jumps at the nightly refresh;
+  `live_at` is null then and the labels read "close <date>". Tests stub
+  `_live_marks` (conftest `no_live_marks`).
+  `metrics.equity_day_change_pct` starts at the prior weekday's last snapshot.
 - Tests: `tests/test_core_sleeve.py`, `tests/test_quant.py` (incl. the
   lookahead perturbation test), `tests/test_ollama_fallback.py`.
 
@@ -205,10 +229,12 @@ Each runs as a scheduled job that writes rows the LLM reads via tools. All times
 | Senate PTRs (eFD) | `bot/signals/senate.py` | daily 07:30 | `signals` kind=politician (chamber=senate via meta) | same as above |
 | 13F filings (30 funds) | `bot/signals/investors.py` | weekly Sun 06:00 | `signals` kind=investor | `get_recent_signals` |
 | Daily price refresh | `bot/main.py:_refresh_price_history` | weekday 20:30 | `price_history` | (used internally by regime + dashboard tape) |
-| Market regime | `bot/signals/regime.py` | daily 21:00 | `market_regime` (VIX, SPY 50/200 MA, T10Y2Y, breadth, label) | `get_market_regime` |
+| Market regime | `bot/signals/regime.py` | daily 17:20 ET | `market_regime` (VIX, SPY 50/200 MA, T10Y2Y, breadth, label; VIX is the same-day close from Yahoo `^VIX` over FRED's T-1 `VIXCLS`, its session in `meta.vix_date`) | `get_market_regime` |
 | Earnings calendar | `bot/signals/earnings.py` | daily 22:00 | `earnings_calendar`, `earnings_history` | `get_upcoming_earnings` |
 
 Politician and investor signals carry **per-source weights** in `bot/config.py` (`POLITICIAN_WEIGHTS`, `INVESTOR_WEIGHTS`). The aggregator multiplies `amount` by weight on read so Pelosi/Berkshire moves count more than backbenchers / multi-strats. Add new names there, not in the scrapers.
+
+The label is a score over VIX, the SPY 50/200 MA ratio, breadth and the curve (`regime._label`). Since 2026-11-22 SPY closing under its 200d MA (`meta.spy_vs_200d` < 0) costs a point and voids the MA-ratio bonus: without it the label read `neutral` on 2026-11-20 with SPY −11% from its high, VIX 36 and breadth 30%, because the ratio takes months to turn. No hysteresis around the line yet.
 
 The market-regime label (`risk_on` / `neutral` / `risk_off`) is also injected into the LLM's system prompt prelude in `bot/llm/prompts.py`, so every routine has the regime label on the first turn even before calling `get_market_regime`. The prelude also lists the names inside the earnings blackout today (`tools.earnings_blackout()`, the same function the `place_buy` check reads), and premarket must spend its idea slots on names that can be bought.
 
@@ -345,6 +371,7 @@ Bloomberg-style terminal. Design contract (tokens, alert-vs-direction colors, st
 - Turbopack can keep serving a stale `globals.css` from `dashboard/.next/dev`; fix: stop the dev server, `rm -rf dashboard/.next/dev`, restart.
 - `earnings_calendar.report_date` is stored as 00:00 UTC of the report day: read it as a date, never convert to ET (shows the previous evening). Compare report dates with today's New York date, not UTC.
 - `staleness.spec.ts` / `health.spec.ts` (/routines/next) assert a live scheduler with routines enabled; they fail by design on a dev checkout.
+- Editing Python under the live stack: jobs import some modules lazily (`bot.intel`, the routines), so a running process can load a new file against old modules already in memory. On 2026-11-09 that raised an ImportError inside the 16:20 ET drift audit, with no JobRun row and nothing in `bot.log`. Restart the stack (`schtasks /End /TN AlpacaBot`, then `/Run`) before the next scheduled job, not at the end of the session.
 
 ## A note on `dashboard/AGENTS.md`
 

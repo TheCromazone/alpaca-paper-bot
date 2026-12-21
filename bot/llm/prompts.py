@@ -285,7 +285,10 @@ def build_system_messages(
         regime_label = snap["regime_label"]
         # Compact one-liner the model can parse for sizing decisions.
         bits = []
-        if snap.get("vix") is not None:        bits.append(f"VIX {snap['vix']:.1f}")
+        if snap.get("vix") is not None:
+            d5 = snap.get("vix_5d_change")
+            bits.append(f"VIX {snap['vix']:.1f}" + (f" ({d5:+.1f} in 5 sessions)" if d5 is not None else ""))
+        if snap.get("spy_vs_200d") is not None: bits.append(f"SPY {snap['spy_vs_200d']:+.1%} vs its 200d MA")
         if snap.get("breadth_pct") is not None: bits.append(f"breadth {snap['breadth_pct']:.0f}%")
         if snap.get("t10y2y") is not None:     bits.append(f"10Y-2Y {snap['t10y2y']:+.2f}")
         regime_detail = f" ({', '.join(bits)})" if bits else ""

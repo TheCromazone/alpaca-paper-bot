@@ -305,8 +305,12 @@ export type RoutinesNext = {
 export type RegimeSnapshot = {
   as_of: string | null;
   vix: number | null;
+  /** YYYY-MM-DD of the session the VIX close is from; null on old snapshots. */
+  vix_date?: string | null;
   vix_5d_change: number | null;
   spy_trend: number | null;
+  /** SPY's last close vs its 200-day MA, as a fraction; null on old snapshots. */
+  spy_vs_200d?: number | null;
   t10y2y: number | null;
   breadth_pct: number | null;
   regime_label: "risk_on" | "neutral" | "risk_off" | string;
@@ -506,6 +510,8 @@ export type MonitorResp = {
   rows: QuoteRow[];
   macro?: MacroRow[];
   groups?: string[];
+  /** Newest in-session trade spliced over the daily bars; null outside 09:30–16:00 ET. */
+  live_at?: string | null;
   vix: {
     ticker: "VIX";
     name: string;
@@ -533,8 +539,25 @@ export type HeatCell = {
   mcap?: number | null;
 };
 
+/** Poll cadence for live-priced panels (heatmap, tape, monitor). The API
+ *  serves one cached Alpaca snapshot per 10 s, so faster buys nothing. */
+export const LIVE_POLL_MS = 15_000;
+
+/** "live 10:42 ET" while a session trade is spliced in, else "close Nov 11". */
+export function priceStamp(liveAt: string | null | undefined, asOf: string | null | undefined): string {
+  if (liveAt) {
+    const t = new Date(liveAt).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit", hour12: false });
+    return `live ${t} ET`;
+  }
+  if (!asOf) return "—";
+  const d = new Date(`${asOf.slice(0, 10)}T12:00:00Z`);
+  return `close ${d.toLocaleDateString("en-US", { month: "short", day: "2-digit", timeZone: "UTC" })}`;
+}
+
 export type HeatmapResp = {
   as_of: string | null;
+  /** Newest in-session trade spliced over the daily bars; null outside 09:30–16:00 ET. */
+  live_at?: string | null;
   cells: HeatCell[];
   sectors: { sector: string; avg_1d: number | null; count: number }[];
   advancers: number;
@@ -676,6 +699,8 @@ export type RiskResp = {
   worst_day: number | null;
   up_days_pct: number | null;
   positions: number;
+  /** Picks counted toward max_positions (the core sleeve is exempt). */
+  slots_used?: number;
   max_positions: number;
   top5_weight: number | null;
   hhi: number | null;

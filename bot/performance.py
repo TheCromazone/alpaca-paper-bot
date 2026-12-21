@@ -153,11 +153,30 @@ def risk_stats(equity: list[float], spy: list[float]) -> dict[str, Any]:
     }
 
 
+def spy_bar_closes(session: Session) -> dict:
+    """{date: SPY's daily close} from price_history — the benchmark for every
+    finished session. Snapshots also carry a SPY mark, but until 2026-11-09 it
+    was an IEX quote midpoint: against these closes it was >0.25% off on 31 of
+    134 days (worst 3.75%, one-sided quotes around the bell), so SPY's daily
+    return was wrong by 0.5pp on average. That halved the measured beta
+    (0.22 vs 0.54 over 90d) and doubled the tracking error. Daily readers take
+    ``bars.get(day, snapshot_mark)``: the mark only stands in for a day whose
+    bar isn't in yet (today, before the 16:30 ET refresh)."""
+    from bot.db import PriceHistory
+    return {
+        td.date(): float(c)
+        for td, c in session.execute(
+            select(PriceHistory.trade_date, PriceHistory.close).where(PriceHistory.ticker == "SPY")
+        ) if c
+    }
+
+
 def daily_equity_vs_spy(session: Session, *, days: int | None = None,
                         since: datetime | None = None) -> list[tuple]:
     """[(ny_date, equity, spy_close)] — the last despiked snapshot of each New
-    York weekday that carries a SPY mark."""
+    York weekday, benchmarked on SPY's daily close (``spy_bar_closes``)."""
     from zoneinfo import ZoneInfo
+    bars = spy_bar_closes(session)
     q = select(PortfolioSnapshot).order_by(asc(PortfolioSnapshot.at))
     if days:
         q = q.where(PortfolioSnapshot.at >= datetime.now(timezone.utc) - timedelta(days=days))
@@ -167,8 +186,9 @@ def daily_equity_vs_spy(session: Session, *, days: int | None = None,
     ny = ZoneInfo("America/New_York")
     for r in despike_equity(session.scalars(q).all()):
         d = _aware(r.at).astimezone(ny).date()
-        if r.spy_close and r.equity and d.weekday() < 5:  # weekend rows would dilute vol
-            by_day[d] = (r.equity, r.spy_close)
+        mark = bars.get(d) or r.spy_close
+        if mark and r.equity and d.weekday() < 5:  # weekend rows would dilute vol
+            by_day[d] = (r.equity, mark)
     return [(d, e, m) for d, (e, m) in sorted(by_day.items())]
 
 

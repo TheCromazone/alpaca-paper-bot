@@ -174,21 +174,28 @@ def _opening_settled() -> bool:
 
 def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
     acct = alpaca.account()
-    # Snapshot portfolio value. The SPY mark is cosmetic (benchmark column);
-    # a data-API hiccup here used to abort the whole sync, synthetic stops
-    # included.
-    try:
-        spy_price = alpaca.latest_quotes(["SPY"]).get("SPY")
-    except Exception as exc:
-        logger.warning("sync: SPY quote failed, snapshot without benchmark: {}", exc)
-        spy_price = None
+    live_positions = {p.symbol: p for p in alpaca.positions()}
+    # Snapshot portfolio value with a SPY mark beside it: the benchmark every
+    # "vs SPY" number is measured against. The held SPY position's mark is a
+    # last trade, the same basis as account equity. The IEX quote midpoint
+    # used until 2026-11-09 was >0.25% off SPY's close on 31 of 134 days
+    # (see performance.spy_bar_closes); it is now only the fallback for a
+    # book without SPY. A data-API hiccup must not abort the sync, synthetic
+    # stops included.
+    held_spy = live_positions.get("SPY")
+    spy_price = held_spy.market_price if held_spy else None
+    if not spy_price:
+        try:
+            spy_price = alpaca.latest_quotes(["SPY"]).get("SPY")
+        except Exception as exc:
+            logger.warning("sync: SPY quote failed, snapshot without benchmark: {}", exc)
+            spy_price = None
     with SessionLocal.begin() as s:
         s.add(PortfolioSnapshot(
             equity=acct.equity, cash=acct.cash,
             buying_power=acct.buying_power, spy_close=spy_price,
         ))
 
-    live_positions = {p.symbol: p for p in alpaca.positions()}
     # Peaks and synthetic stops trade regular-session prices only: the sync
     # runs 24/7 and Alpaca marks positions on thin extended-hours prints, so
     # an after-hours spike lifted the peak and an after-hours dip queued a
@@ -645,7 +652,7 @@ def _agent_tick() -> None:
         logger.exception("proposal expiry failed")
     try:
         from bot import rules
-        rules.evaluate_all()
+        rules.evaluate_all(brief_wrap=lambda fn: _run_llm_with_retry(fn, backoff=False))
     except Exception:
         logger.exception("rule evaluation failed")
 
@@ -688,14 +695,20 @@ def _fallback_provider() -> str | None:
         return None
 
 
-def _run_llm_with_retry(run_fn) -> None:
+def _run_llm_with_retry(run_fn, *, backoff: bool = True) -> None:
     """Run a routine; if its LLMRun ended ``failed`` on a transient provider
     error, wait and run it again (fresh LLMRun row). Aug-11/12/13/27 each lost
     a whole routine to Codex overload / expired-token errors that cleared
     within minutes. The last retry runs on the local fallback model, and a
     quota error switches to it at once with no wait (Oct-16 lost every
     routine to Codex usage_limit_reached). Runs in the job's own worker
-    thread, so the sleep blocks nothing else on the scheduler."""
+    thread, so the sleep blocks nothing else on the scheduler.
+
+    ``backoff=False`` is for runs that can't wait (the premarket catch-up
+    ahead of the buy window, a rule-fired flash brief): one attempt, then at
+    most one more, at once, on the fallback. Both used to run bare, so the
+    Codex weekly quota of Nov 12–18 2026 cost five premarkets in a row while
+    execute/midday/close carried on locally."""
     from bot.llm.runner import provider_override
     backend: str | None = None
     for attempt in range(LLM_ROUTINE_TRANSIENT_RETRIES + 1):
@@ -709,12 +722,14 @@ def _run_llm_with_retry(run_fn) -> None:
             logger.error("routine {} failed after {} retries: {}", row.routine, attempt, row.error)
             return
         quota = any(m in (row.error or "").lower() for m in _QUOTA_LLM_ERROR_MARKERS)
-        if backend is None and (quota or attempt == LLM_ROUTINE_TRANSIENT_RETRIES - 1):
+        if backend is None and (quota or not backoff or attempt == LLM_ROUTINE_TRANSIENT_RETRIES - 1):
             backend = _fallback_provider()
-            if backend and quota:
-                logger.warning("routine {} hit a provider quota ({}); re-running now on {}",
+            if backend and (quota or not backoff):
+                logger.warning("routine {} failed on the provider ({}); re-running now on {}",
                                row.routine, (row.error or "")[:120], backend)
                 continue
+        if not backoff:
+            return
         logger.warning(
             "routine {} hit transient error ({}); retrying in {}s",
             row.routine, (row.error or "")[:120], LLM_ROUTINE_RETRY_DELAYS_SECONDS[attempt],
@@ -740,12 +755,34 @@ def _premarket_done_today() -> bool:
         ) is not None
 
 
+def _catch_up_regime() -> None:
+    """Refresh a stale regime before a routine sizes off it. The snapshot is
+    written at 17:20 ET every day, weekends included, so a row older than
+    about a day means the PC slept through it: there is none for Fri
+    2026-11-13, and Monday's execute read Thursday's risk_on. Prices first —
+    trend and breadth are built on them and the 16:30 ET refresh was missed
+    with it. No row at all is a fresh DB; the evening job populates it."""
+    try:
+        snap = regime_job.latest()
+        if not snap or not snap.get("as_of"):
+            return
+        as_of = datetime.fromisoformat(snap["as_of"]).replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - as_of < timedelta(hours=26):
+            return
+        logger.warning("regime snapshot is from {}; refreshing prices and regime before the routine", as_of)
+        daily_price_refresh()
+        daily_regime_refresh()
+    except Exception:  # a catch-up must never cost the routine itself
+        logger.exception("regime catch-up failed")
+
+
 def _llm_premarket() -> None:
     if not _is_trading_day():
         _skip_job("llm_premarket", "NYSE holiday — market closed today")
         return
     from bot.routines import premarket
     with _PREMARKET_LOCK:
+        _catch_up_regime()
         _log_job("llm_premarket", lambda: _run_llm_with_retry(premarket.run))
 
 
@@ -755,12 +792,13 @@ def _llm_execute() -> None:
         return
     from bot.routines import execute as ex
     with _PREMARKET_LOCK:
+        _catch_up_regime()
         if not _premarket_done_today():
             from bot.routines import premarket
             logger.warning("no premarket run today (scheduler down at 07:00 ET?); running it before execute")
-            # One attempt, no backoff: the retry schedule (+10/+15/+25 min)
-            # would push the day's only buy window an hour past the open.
-            _log_job("llm_premarket", premarket.run)
+            # No backoff: the retry schedule (+10/+15/+25 min) would push the
+            # day's only buy window an hour past the open.
+            _log_job("llm_premarket", lambda: _run_llm_with_retry(premarket.run, backoff=False))
     _log_job("llm_execute", lambda: _run_llm_with_retry(ex.run))
 
 

@@ -234,6 +234,16 @@ def test_spy_quote_failure_does_not_abort_sync(fa):
     assert len(sells(fa)) == 1
 
 
+def test_snapshot_benchmark_is_the_held_spy_mark_not_the_quote_midpoint(fa):
+    from bot.db import PortfolioSnapshot
+    marks = lambda: [x.spy_close for x in SessionLocal().scalars(select(PortfolioSnapshot).order_by(PortfolioSnapshot.id))]  # noqa: E731
+    sync(fa)                                     # SPY not held: the quote is all there is
+    fa.add_position("SPY", qty=10, avg=700, price=752.85)
+    sync(fa)                                     # held: its last-trade mark, the basis equity is on
+    assert marks() == [500.0, 752.85]
+    assert fa.names().count("latest_quotes") == 1
+
+
 def test_open_orders_failure_skips_stops_but_still_syncs(fa):
     armed_drop(fa, stop_order_id="keep-me")
 

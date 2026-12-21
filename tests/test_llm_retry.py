@@ -76,6 +76,24 @@ def test_quota_switches_to_the_fallback_at_once(monkeypatch):
     assert seen == [None, "ollama"] and slept == []
 
 
+def test_no_backoff_goes_to_the_fallback_once_and_never_sleeps(monkeypatch):
+    # The premarket catch-up and rule-fired briefs: Nov 12–18 2026 lost five
+    # premarkets to the Codex weekly quota because they ran with no fallback.
+    slept: list[float] = []
+    monkeypatch.setattr(main.time, "sleep", slept.append)
+    monkeypatch.setattr(main, "_fallback_provider", lambda: "ollama")
+    seen, run_fn = _record_backends(monkeypatch, [("failed", QUOTA), ("ok", None)])
+    main._run_llm_with_retry(run_fn, backoff=False)
+    assert seen == [None, "ollama"]
+    seen, run_fn = _record_backends(monkeypatch, [("failed", "ReadError('connection reset')")] * 2)
+    main._run_llm_with_retry(run_fn, backoff=False)
+    assert seen == [None, "ollama"]  # the fallback failed too: stop, don't loop
+    monkeypatch.setattr(main, "_fallback_provider", lambda: None)
+    seen, run_fn = _record_backends(monkeypatch, [("failed", QUOTA)])
+    main._run_llm_with_retry(run_fn, backoff=False)
+    assert seen == [None] and slept == []
+
+
 def test_last_retry_runs_on_the_fallback(monkeypatch):
     slept: list[float] = []
     monkeypatch.setattr(main.time, "sleep", slept.append)

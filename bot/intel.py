@@ -98,7 +98,8 @@ def _session_days(s, now: datetime) -> list[tuple[date, float, float | None, flo
     by_day: dict[date, tuple] = {}
     for r in perf.despike_equity(rows):
         by_day[term._aware(r.at).astimezone(NY).date()] = (r.equity, r.spy_close, r.cash)
-    return term._trading_days_only(s, [(d, *v) for d, v in sorted(by_day.items())])
+    bars = perf.spy_bar_closes(s)
+    return term._trading_days_only(s, [(d, e, bars.get(d, sp), c) for d, (e, sp, c) in sorted(by_day.items())])
 
 
 def digest(now: datetime | None = None) -> dict:
@@ -468,7 +469,7 @@ def record_drift_events() -> int:
     for c in drift()["checks"]:
         prev = last.get(c["id"])
         if c["status"] == "ok" or (prev and prev.get("status") == c["status"]
-                                   and prev.get("symbols") == c["symbols"]):
+                                   and sorted(prev.get("symbols") or []) == sorted(c["symbols"])):
             continue
         ev = events.record(
             "drift", "system", f"Strategy drift: {c['title']}", detail=c["detail"], severity=c["severity"],

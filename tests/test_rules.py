@@ -224,6 +224,22 @@ def test_brief_rule_starts_flash(fake, monkeypatch):
     assert _events("brief", f"brief:{rid}")
     _age_fire(rid, 30)  # brief cooldown is at least 60 min
     assert rules.evaluate_all()["fired"] == 0
+    # After the close the condition is still true and the cooldown is over,
+    # but the session is: no second LLM brief until the next open. The alert
+    # beside it is a plain event and still fires.
+    _age_fire(rid, 600)
+    fake.is_open = False
+    aid = rules.create("alert", "VIX hot", {"all": [{"metric": "vix", "op": ">", "value": 30}]})["id"]
+    assert rules.evaluate_all() == {"checked": 1, "fired": 1}
+    assert _events("alert", f"alert:{aid}") and len(got) == 1
+    fake.is_open = True
+    wrapped: list[int] = []
+    assert rules.evaluate_all(brief_wrap=lambda fn: (wrapped.append(1), fn()))["fired"] == 1
+    for _ in range(50):
+        if len(got) == 2:
+            break
+        threading.Event().wait(0.1)  # `done` is already set by the first brief
+    assert len(got) == 2 and wrapped == [1]  # the scheduler's retry wrapper ran it
 
 
 def test_test_fires_nothing_and_keeps_cross_state(fake):

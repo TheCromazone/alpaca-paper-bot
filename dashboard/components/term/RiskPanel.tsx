@@ -258,9 +258,9 @@ function statDefs(d: RiskResp, x: ReturnType<typeof derive>): StatDef[] {
       k: "effn",
       label: "Eff. N",
       value: fmtNum(d.effective_n != null && d.effective_n <= d.positions + 0.01 ? d.effective_n : x.effN, 1),
-      sub: `of ${d.positions} held · max ${d.max_positions}`,
+      sub: `of ${d.positions} held · ${d.slots_used ?? d.positions}/${d.max_positions} slots`,
       title: "Eff. N = 1 / Σ w² over invested weights — how many equally-weighted names this book behaves like (10 equal names = 10)",
-      bar: { v: d.positions / d.max_positions, c: "var(--blue)" },
+      bar: { v: (d.slots_used ?? d.positions) / d.max_positions, c: "var(--blue)" },
     },
     {
       k: "top5",
@@ -503,7 +503,7 @@ export function RiskPanel({
       title={page ? "Guards & analytics" : "Guards"}
       sub={
         data
-          ? `${data.positions}/${data.max_positions} pos · cash ${pct(data.cash_pct, 1)} · stats over ${data.observations} sessions since ${fmtD(data.curve[0]?.d)}`
+          ? `${data.slots_used ?? data.positions}/${data.max_positions} slots · cash ${pct(data.cash_pct, 1)} · stats over ${data.observations} sessions since ${fmtD(data.curve[0]?.d)}`
           : undefined
       }
       className={className}

@@ -246,6 +246,13 @@ def no_local_llm(monkeypatch):
     monkeypatch.setattr(ollama_client, "ready", lambda *a, **k: False)
 
 
+@pytest.fixture(autouse=True)
+def no_live_marks(monkeypatch):
+    """The terminal's live-price overlay calls Alpaca's snapshot API; tests
+    never do (daily bars only, unless a test patches ``_live_marks``)."""
+    monkeypatch.setattr("api.terminal._live_marks", lambda tickers=(): {})
+
+
 @pytest.fixture
 def fake(monkeypatch):
     """A FakeAlpaca wired into every module that constructs AlpacaClient."""
