@@ -105,6 +105,7 @@
 .ctrl {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 5px 8px;
   border-bottom: 1px solid var(--line);
@@ -529,6 +530,16 @@
   }
   .tiles {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .rply {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 132px minmax(0, 1fr);
+  }
+  .picker {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
   }
 }
 .noteLine {
