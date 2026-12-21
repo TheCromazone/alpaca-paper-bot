@@ -201,3 +201,16 @@ def test_yahoo_spot_rows_parse_a_grouped_download_frame():
     assert rows[0][0].tzinfo is not None
     assert [v for _, v in yf_rows(frame, "GC=F")] == [4100.0]  # NaN close dropped
     assert yf_rows(frame, "MISSING") == []
+
+
+def test_an_existing_database_gains_the_job_run_indexes():
+    from sqlalchemy import inspect, text
+
+    from bot import db
+    with db.engine.begin() as conn:
+        for ix in ("ix_job_runs_started_at", "ix_job_runs_name_started"):
+            conn.execute(text(f"DROP INDEX {ix}"))
+    db._migrate_sqlite()
+    db._migrate_sqlite()  # the bot and the API both run it at boot
+    have = {i["name"] for i in inspect(db.engine).get_indexes("job_runs")}
+    assert {"ix_job_runs_started_at", "ix_job_runs_name_started"} <= have

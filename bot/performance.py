@@ -23,8 +23,8 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import asc, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import asc, desc, or_, select
+from sqlalchemy.orm import Session, selectinload
 
 from bot.db import PortfolioSnapshot, Signal, Trade
 
@@ -78,14 +78,14 @@ def benchmark_since_inception(
     and ``alpha_pct`` (bot − spy, in percentage points). ``available`` is False
     when there aren't yet two snapshots to compare.
     """
-    q = select(PortfolioSnapshot).order_by(asc(PortfolioSnapshot.at))
+    q = select(PortfolioSnapshot)
     if since is not None:
         q = q.where(PortfolioSnapshot.at >= since)
-    rows = session.scalars(q).all()
-    if len(rows) < 2:
+    first = session.scalars(q.order_by(asc(PortfolioSnapshot.at)).limit(1)).first()
+    last = session.scalars(q.order_by(desc(PortfolioSnapshot.at)).limit(1)).first()
+    if first is None or first.id == last.id:
         return {"available": False, "note": "need ≥2 snapshots to compute a return"}
 
-    first, last = rows[0], rows[-1]
     bot_return_pct = (
         (last.equity / first.equity - 1.0) * 100.0 if first.equity else 0.0
     )
@@ -171,6 +171,38 @@ def spy_bar_closes(session: Session) -> dict:
     }
 
 
+def buys_by_day(session: Session, since: datetime) -> dict[tuple, tuple[float, float]]:
+    """{(ticker, New York date): (shares, average fill)} for real filled buys."""
+    from zoneinfo import ZoneInfo
+    ny, tot = ZoneInfo("America/New_York"), defaultdict(lambda: [0.0, 0.0])
+    for t, at, qty, price in session.execute(
+        select(Trade.ticker, Trade.filled_at, Trade.qty, Trade.price)
+        .where(Trade.side == "buy", Trade.status == "filled", Trade.dry_run.is_(False), Trade.filled_at >= since)
+    ):
+        lot = tot[t, _aware(at).astimezone(ny).date()]
+        lot[0] += qty
+        lot[1] += qty * price
+    return {k: (q, cost / q) for k, (q, cost) in tot.items() if q > 0}
+
+
+def bought_today(session: Session) -> dict[str, dict[str, float]]:
+    """Today's (New York) buy fills per ticker, for the dashboard's day P&L."""
+    from zoneinfo import ZoneInfo
+    now = datetime.now(timezone.utc)
+    today = now.astimezone(ZoneInfo("America/New_York")).date()
+    return {t: {"qty": q, "avg": avg} for (t, d), (q, avg) in buys_by_day(session, now - timedelta(days=2)).items()
+            if d == today}
+
+
+def day_pnl(qty: float, price: float, prev_close: float, bought: tuple[float, float] | None = None) -> float:
+    """A position's P&L for the session. Shares held overnight move from the
+    prior close, shares bought that day from their fill. Pricing all of them
+    from the prior close overstated 2026-12-21 by $44 (19.25 SPY bought at
+    729.58 against a 727.31 close), so PORT read +$188 and equity +$143."""
+    q, fill = bought or (0.0, prev_close)
+    return (price - prev_close) * qty - (fill - prev_close) * min(q, qty)
+
+
 def daily_equity_vs_spy(session: Session, *, days: int | None = None,
                         since: datetime | None = None) -> list[tuple]:
     """[(ny_date, equity, spy_close)] — the last despiked snapshot of each New
@@ -218,6 +250,7 @@ def _fifo_closed_lots(
     # reconciler hasn't seen yet remain 'submitted' and still count, as before.
     q = (
         select(Trade)
+        .options(selectinload(Trade.decisions))  # else one query per trade
         .where(Trade.dry_run == False)  # noqa: E712 — SQLAlchemy comparison
         .where(or_(Trade.status.is_(None),
                    Trade.status.notin_(("canceled", "rejected"))))
@@ -335,19 +368,19 @@ def signal_attribution(
     stronger.
     """
     closed = _fifo_closed_lots(session, since=since)
+    signals: dict[str, list[tuple[datetime, str]]] = defaultdict(list)
+    for ticker, kind, as_of in session.execute(
+        select(Signal.ticker, Signal.kind, Signal.as_of)
+        .where(Signal.ticker.in_({lot["ticker"] for lot in closed}))
+    ):
+        if kind and as_of:
+            signals[ticker].append((_aware(as_of), kind))
+    window = timedelta(days=lookback_days)
     buckets: dict[str, dict[str, Any]] = {}
     for lot in closed:
         entry_dt = lot.get("_entry_dt")
-        kinds: set[str] = set()
-        if entry_dt is not None:
-            rows = session.execute(
-                select(Signal.kind)
-                .where(Signal.ticker == lot["ticker"])
-                .where(Signal.as_of >= entry_dt - timedelta(days=lookback_days))
-                .where(Signal.as_of <= entry_dt)
-                .distinct()
-            ).scalars().all()
-            kinds = {k for k in rows if k}
+        kinds = {kind for as_of, kind in signals[lot["ticker"]]
+                 if entry_dt is not None and entry_dt - window <= as_of <= entry_dt}
         for kind in kinds or {"unattributed"}:
             b = buckets.setdefault(kind, {"lots": 0, "wins": 0, "pnl": 0.0})
             b["lots"] += 1

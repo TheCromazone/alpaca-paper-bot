@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -55,6 +56,9 @@ def _sqlite_wal(dbapi_conn, _record) -> None:
     try:
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA journal_mode=WAL")
+        # A checkpoint reuses the -wal file but never shrinks it, so one long
+        # read left it at 232 MB (bigger than the DB) for good. Truncate back.
+        cur.execute(f"PRAGMA journal_size_limit={64 * 1024 * 1024}")
         cur.close()
     except Exception as exc:  # pragma: no cover — depends on concurrent access
         logger.warning("could not enable SQLite WAL mode: {}", exc)
@@ -205,6 +209,10 @@ def set_setting(key: str, value: str) -> None:
 class JobRun(Base):
     """Records each scheduled job run for observability."""
     __tablename__ = "job_runs"
+    # Every status poll asks for "newest run" and "newest run of job X"; at
+    # 97k rows each was a full scan plus a sort.
+    __table_args__ = (Index("ix_job_runs_started_at", "started_at"),
+                      Index("ix_job_runs_name_started", "job_name", "started_at"))
     id = Column(Integer, primary_key=True)
     job_name = Column(String(64), index=True, nullable=False)
     started_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
@@ -439,6 +447,7 @@ def _migrate_sqlite() -> None:
     only exists for in-place additions to already-populated tables.
     """
     from sqlalchemy import inspect
+    from sqlalchemy.schema import CreateIndex
     insp = inspect(engine)
     tables = set(insp.get_table_names())
 
@@ -460,6 +469,12 @@ def _migrate_sqlite() -> None:
         for col, typ in cols:
             if col not in existing:
                 _add_column(table, col, typ)
+    # create_all skips existing tables, their new indexes included.
+    # IF NOT EXISTS: the bot and the API run this side by side at boot.
+    if "job_runs" in tables:
+        with engine.begin() as conn:
+            for ix in JobRun.__table__.indexes:
+                conn.execute(CreateIndex(ix, if_not_exists=True))
 
 
 def init_db() -> None:
