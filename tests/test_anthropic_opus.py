@@ -1,4 +1,4 @@
-"""Opus 5.5 on the Anthropic path: the request the real SDK puts on the wire,
+"""Opus 5.6 on the Anthropic path: the request the real SDK puts on the wire,
 how the response is parsed and priced, and how the runner treats pause_turn /
 refusal / max_tokens. Offline — the SDK talks to an httpx MockTransport and
 the runner to scripted turns over an in-memory DB."""
@@ -17,8 +17,9 @@ from bot.llm import runner
 from bot.llm.anthropic_client import AnthropicClient, Turn, compute_cost_usd
 
 
-def test_opus55_pricing_is_not_shadowed_by_the_opus5_row():
-    assert compute_cost_usd("claude-opus-5-5", 10**6, 10**6, 10**6, 10**6, 0) == pytest.approx(4 + 20 + 0.20 + 5)
+def test_opus_5x_pricing_is_not_shadowed_by_the_opus5_row():
+    for model in ("claude-opus-5-6", "claude-opus-5-5"):
+        assert compute_cost_usd(model, 10**6, 10**6, 10**6, 10**6, 0) == pytest.approx(4 + 20 + 0.20 + 5)
     assert compute_cost_usd("claude-opus-5", 10**6, 0, 0, 0, 0) == pytest.approx(5)
     assert compute_cost_usd("some-future-model", 10**6, 0, 0, 0, 1000) == pytest.approx(5 + 10)
 
@@ -35,7 +36,7 @@ def test_create_turn_wire_shape_and_parsing():
             "id": "msg_1", "type": "message", "role": "assistant",
             "model": "claude-opus-4-8", "stop_reason": "tool_use", "stop_sequence": None,
             "content": [
-                {"type": "fallback", "from": {"model": "claude-opus-5-5"}, "to": {"model": "claude-opus-4-8"}},
+                {"type": "fallback", "from": {"model": "claude-opus-5-6"}, "to": {"model": "claude-opus-4-8"}},
                 {"type": "thinking", "thinking": "", "signature": "sig"},
                 {"type": "tool_use", "id": "toolu_1", "name": "get_portfolio", "input": {}},
             ],
@@ -43,7 +44,7 @@ def test_create_turn_wire_shape_and_parsing():
                       "cache_creation_input_tokens": 0, "server_tool_use": {"web_search_requests": 1}},
         })
 
-    client = AnthropicClient(api_key="k", model="claude-opus-5-5", effort="high")
+    client = AnthropicClient(api_key="k", model="claude-opus-5-6", effort="high")
     client.client = Anthropic(api_key="k", http_client=httpx.Client(transport=httpx.MockTransport(handler)))
     turn = client.create_turn(
         system=[{"type": "text", "text": "rules"}],
@@ -55,15 +56,16 @@ def test_create_turn_wire_shape_and_parsing():
     body = seen["body"]
     assert seen["beta"] == "server-side-fallback-2026-07-01"
     assert body["fallbacks"] == "default"
-    assert body["model"] == "claude-opus-5-5"
+    assert body["model"] == "claude-opus-5-6"
     assert body["thinking"] == {"type": "adaptive"}
     assert body["output_config"] == {"effort": "high"}
     assert body["cache_control"] == {"type": "ephemeral"}
     assert body["max_tokens"] == LLM_MAX_OUTPUT_TOKENS
-    assert body["tools"] == [{"type": "web_search_20260209", "name": "web_search", "max_uses": 5}]
+    assert body["tools"] == [{"type": "web_search_20260318", "name": "web_search", "max_uses": 5}]
 
-    # Fallback marker dropped; the thinking block goes back byte-for-byte.
+    # Every block goes back as it came, the fallback marker in its place.
     assert turn.content == [
+        {"type": "fallback", "from": {"model": "claude-opus-5-6"}, "to": {"model": "claude-opus-4-8"}},
         {"type": "thinking", "thinking": "", "signature": "sig"},
         {"type": "tool_use", "id": "toolu_1", "name": "get_portfolio", "input": {}},
     ]

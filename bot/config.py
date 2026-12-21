@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # as a fallback — flip LLM_PROVIDER=anthropic if codex breaks.
     llm_provider: str = Field("codex_oauth", alias="LLM_PROVIDER")
     anthropic_api_key: str = Field("", alias="ANTHROPIC_API_KEY")
-    llm_model: str = Field("claude-opus-5-5", alias="LLM_MODEL")
+    llm_model: str = Field("claude-opus-5-6", alias="LLM_MODEL")
     llm_model_codex: str = Field("gpt-5.5", alias="LLM_MODEL_CODEX")
     llm_daily_usd_budget: float = Field(5.00, alias="LLM_DAILY_USD_BUDGET")
     # Feature flag — set to true only after Phase 5 cutover. Until then,
@@ -448,15 +448,14 @@ LLM_MEMORY_READ_MAX_CHARS = 24_000
 # turns/min worst-case, comfortably under 30k/min for ~5k-token turns.
 LLM_TURN_THROTTLE_SECONDS = 12     # was 6
 
-# Anthropic path, Opus 5.5 (2026-09-22). Thinking is always on and counts
+# Anthropic path, Opus 5.6 (2026-12-21). Thinking is always on and counts
 # toward max_tokens, so the old 4096 cap would truncate turns. 8000 keeps one
 # turn inside the tier-1 Opus output-tokens/min allowance (8k); raise to
 # 16000 once the org is tier 2+. A turn that still hits the cap fails the run
 # instead of executing a possibly-truncated tool call.
 LLM_MAX_OUTPUT_TOKENS = 8000
 
-# Effort is Opus 5.5's thinking-depth dial (API default "medium", which beats
-# Opus 5 at "high"). Money decisions and the weekly post-mortem get "high";
+# Effort is Opus 5.6's thinking-depth dial (API default "medium"). Money decisions and the weekly post-mortem get "high";
 # premarket stays at "medium" because it's the heaviest routine and the one
 # that runs into rate limits; close only logs P/L.
 LLM_EFFORT_BY_ROUTINE = {

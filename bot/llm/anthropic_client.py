@@ -29,6 +29,7 @@ from bot.config import LLM_MAX_OUTPUT_TOKENS, settings
 # add a row when LLM_MODEL moves.
 _OPUS_5 = (5.00, 25.00, 6.25, 0.50)  # Opus 5 / 4.8 / 4.7
 _PRICE_PER_1M: dict[str, tuple[float, float, float, float]] = {
+    "claude-opus-5-6": (4.00, 20.00, 5.00, 0.20),
     "claude-opus-5-5": (4.00, 20.00, 5.00, 0.20),
     "claude-opus-5": _OPUS_5,
     "claude-opus-4-8": _OPUS_5,
@@ -116,9 +117,9 @@ class AnthropicClient:
         extra_tools: list[dict] = []
         if enable_web_search:
             extra_tools.append({
-                # _20260209 = dynamic filtering: the model trims results with
-                # code before they reach the context, so fewer input tokens.
-                "type": "web_search_20260209",
+                # Dynamic filtering: the model trims results with code before
+                # they reach the context, so fewer input tokens.
+                "type": "web_search_20260318",
                 "name": "web_search",
                 "max_uses": web_search_max_uses,
             })
@@ -129,7 +130,7 @@ class AnthropicClient:
             messages=messages,
             tools=tools + extra_tools,
             max_tokens=max_tokens,  # thinking counts toward this
-            # Opus 5.5 always thinks; effort is the depth/cost dial and its
+            # Opus 5.6 always thinks; effort is the depth/cost dial and its
             # API default is "medium", so the runner always sets it.
             thinking={"type": "adaptive"},
             output_config={"effort": self.effort},
@@ -151,13 +152,10 @@ class AnthropicClient:
             )
 
         # by_alias + exclude_none reproduces the blocks the way the API sent
-        # them — thinking blocks must go back unmodified on the next turn.
-        # ``fallback`` blocks are audit-only switch markers; drop them.
-        content = [
-            b.model_dump(by_alias=True, exclude_none=True)
-            for b in resp.content
-            if b.type != "fallback"
-        ]
+        # them. The next turn must replay every block unmodified and in place,
+        # ``fallback`` switch markers included: Opus 5.6 ties its thinking
+        # blocks to the exact history before them and 400s on an edited one.
+        content = [b.model_dump(by_alias=True, exclude_none=True) for b in resp.content]
         usage = resp.usage
         server_tools = usage.server_tool_use
         turn = Turn(

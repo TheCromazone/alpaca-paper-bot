@@ -84,7 +84,7 @@ Two backends are supported via `LLM_PROVIDER` in `.env`:
   OAuth token** (cached at `~/.codex-auth/auth.json`, auto-refreshed).
   $0 per call under the Plus subscription. Default model: `gpt-5.5`.
 - **`anthropic`** — Claude Messages API with prompt caching. Per-token
-  billing. Default model: `claude-opus-4-7`. Set `ANTHROPIC_API_KEY`.
+  billing. Default model: `claude-opus-5-6`. Set `ANTHROPIC_API_KEY`.
 
 Both paths go through the same runner (`bot/llm/runner.py`), the same tool
 registry (`bot/llm/tools.py`), and the same memory files. Swapping is one
