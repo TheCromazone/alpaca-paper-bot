@@ -1640,7 +1640,7 @@ def _build_registry() -> dict[str, ToolSpec]:
                 "name": "get_recent_news",
                 "description": (
                     "Read scraped news items from our local DB (CNBC / Yahoo / "
-                    "CNN Business / MarketWatch / Seeking Alpha). Optional "
+                    "WSJ Markets / MarketWatch / Seeking Alpha). Optional "
                     "ticker filter. Returns title, source, URL, VADER/FinBERT "
                     "sentiment, and whether we have the article body scraped."
                 ),

@@ -91,7 +91,19 @@ def test_describe_plain_english():
 # --- alerts --------------------------------------------------------------------
 
 
-def test_alert_fires_then_respects_cooldown(fake):
+def test_a_metric_outage_does_not_rearm_an_alert(monkeypatch):
+    rid = rules.create("alert", "Regime turns risk-off", {"all": [{"metric": "regime", "op": "==", "value": "risk_off"}]})["id"]
+    regime = {"regime": "risk_off"}
+    monkeypatch.setattr(rules, "snapshot", lambda rs: {"symbol": {}, "portfolio": dict(regime)})
+    assert rules.evaluate_all()["fired"] == 1
+    _age_fire(rid, 60 * 24 * 30)
+    regime["regime"] = None
+    rules.evaluate_all()
+    regime["regime"] = "risk_off"
+    assert rules.evaluate_all()["fired"] == 0
+
+
+def test_alert_announces_a_condition_once_until_it_clears(fake):
     fake.quotes["NVDA"] = 110.0
     rid = rules.create("alert", "NVDA under 120", PRICE_BELOW_120, severity=2)["id"]
     assert rules.evaluate_all() == {"checked": 1, "fired": 1}
@@ -102,7 +114,17 @@ def test_alert_fires_then_respects_cooldown(fake):
     r = _rule(rid)
     assert r.fire_count == 1 and r.last_checked_at and r.last_state["met"] is True
     _age_fire(rid, 61)
-    assert rules.evaluate_all()["fired"] == 1
+    assert rules.evaluate_all()["fired"] == 0  # still under 120: already said so
+    fake.quotes["NVDA"] = 130.0
+    rules.evaluate_all()
+    fake.quotes["NVDA"] = 110.0
+    assert rules.evaluate_all()["fired"] == 1  # cleared, then true again
+    fake.quotes["NVDA"] = 130.0
+    rules.evaluate_all()
+    fake.quotes["NVDA"] = 110.0
+    assert rules.evaluate_all()["fired"] == 0  # flapping inside the cooldown
+    _age_fire(rid, 61)
+    assert rules.evaluate_all()["fired"] == 1  # ...is announced late, not lost
     # A broker outage falls back to DB prices instead of failing the tick.
     fake.latest_quotes = lambda syms: (_ for _ in ()).throw(RuntimeError("down"))
     assert rules.evaluate_all() == {"checked": 1, "fired": 0}

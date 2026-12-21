@@ -22,8 +22,10 @@ FEEDS: dict[str, str] = {
     "CNBC Top News":       "https://www.cnbc.com/id/100003114/device/rss/rss.html",
     "CNBC Markets":        "https://www.cnbc.com/id/10000664/device/rss/rss.html",
     "CNBC Business":       "https://www.cnbc.com/id/10001147/device/rss/rss.html",
-    "Yahoo Finance":       "https://finance.yahoo.com/news/rssindex",
-    "CNN Business":        "https://rss.cnn.com/rss/money_news_international.rss",
+    # Yahoo's /news/rssindex 404s and rss.cnn.com stopped resolving: neither
+    # delivered an item in the two weeks to 2026-12-21. Replaced that day.
+    "Yahoo Finance":       "https://feeds.finance.yahoo.com/rss/2.0/headline?s=SPY,QQQ,DIA&region=US&lang=en-US",
+    "WSJ Markets":         "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
     "Seeking Alpha":       "https://seekingalpha.com/market_currents.xml",
     "MarketWatch Top":     "https://www.marketwatch.com/rss/topstories",
 }

@@ -491,10 +491,16 @@ def _process(r: Rule, cache: dict, now: datetime, brief_wrap=None) -> bool:
     for k in ("refused_at", "refusal"):  # carry the refusal throttle forward
         if k in prior:
             state[k] = prior[k]
+    # An alert announces a condition once and re-arms when it clears. "Regime
+    # is risk_off" stays true for weeks: on cooldown alone it paged at
+    # severity 3 every day (14 times from Dec 1 to Dec 18, 2026). A metric
+    # with no data is not a cleared condition.
+    unknown = any(c["observed"] is None for c in state["clauses"])
+    announced = r.kind == "alert" and bool(prior.get("announced")) and (met or unknown)
     last = _aware(r.last_fired_at)
     cooldown = max(r.cooldown_min, BRIEF_MIN_COOLDOWN if r.kind == "brief" else 1)
     fired = False
-    if met and (last is None or last + timedelta(minutes=cooldown) <= now):
+    if met and not announced and (last is None or last + timedelta(minutes=cooldown) <= now):
         src = f"{r.kind}:{r.id}"
         if r.kind == "alert":
             events.record("alert", src, f"Alert: {r.name}",
@@ -515,6 +521,8 @@ def _process(r: Rule, cache: dict, now: datetime, brief_wrap=None) -> bool:
             if fired:
                 state.pop("refused_at", None)
                 state.pop("refusal", None)
+    if r.kind == "alert":
+        state["announced"] = announced or fired
     with SessionLocal.begin() as s:  # after the broker call, never across it
         row = s.get(Rule, r.id)
         if row is not None:
