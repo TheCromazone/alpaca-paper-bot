@@ -150,8 +150,6 @@ def _label(vix: float | None, spy_trend: float | None, t10y2y: float | None,
         if vix > 25:    score -= 2
         elif vix > 20:  score -= 1
         elif vix < 15:  score += 1
-    # ponytail: no hysteresis around the 200d line (3 risk_off flips in the
-    # replay); add a band if the core starts round-tripping on it.
     below_200d = spy_vs_200d is not None and spy_vs_200d < 0
     if below_200d:
         score -= 1
@@ -173,6 +171,35 @@ def _label(vix: float | None, spy_trend: float | None, t10y2y: float | None,
     return "neutral"
 
 
+# SPY has to clear its 200d MA by this much before the label may enter or
+# leave risk_off. See _hold.
+RISK_OFF_BAND = 0.02
+
+
+def _hold(raw: str, prev: str | None, spy_vs_200d: float | None) -> str:
+    """Hysteresis on risk_off, the label that halves the SPY core.
+
+    From 2026-11-24 to 12-18 the label flipped four times with SPY inside 2%
+    of its 200d MA, and the core followed: sold at 703, bought back at 740,
+    sold at 723, bought back at 730 — about $610 (1.2% of equity) lost to
+    selling low. So risk_off now starts only with SPY more than 2% under the
+    line and ends only once SPY is more than 2% above it.
+
+    20-year replay of the live label (Oct 2006 – Dec 2026, one-session lag,
+    2 bp per side), raw → banded: 123 → 33 flips, CAGR 8.4% → 9.0%, max
+    drawdown −33.8% → −30.9%, Sharpe 0.71 → 0.75, and a higher CAGR in each of
+    2007–12, 2013–19 and 2020–26. Never halving returned 9.6% with a −50%
+    drawdown, so risk_off earns its place as a drawdown brake, not as alpha.
+    """
+    if spy_vs_200d is None:
+        return raw
+    if prev == "risk_off" and raw != "risk_off" and spy_vs_200d <= RISK_OFF_BAND:
+        return "risk_off"
+    if prev != "risk_off" and raw == "risk_off" and spy_vs_200d >= -RISK_OFF_BAND:
+        return "neutral"
+    return raw
+
+
 def compute_today() -> dict:
     """Compute snapshot + persist. Returns a dict the API can serve."""
     # One row per date: FRED's history, with Yahoo's fresher closes on top.
@@ -190,7 +217,9 @@ def compute_today() -> dict:
     with SessionLocal.begin() as s:
         spy_trend, spy_vs_200d = _spy_trend(s)
         breadth_pct = _breadth(s, EQUITY_UNIVERSE)
-        label = _label(vix_now, spy_trend, t10y2y, breadth_pct, spy_vs_200d)
+        prev = s.scalars(select(MarketRegime.regime_label).order_by(desc(MarketRegime.as_of)).limit(1)).first()
+        raw = _label(vix_now, spy_trend, t10y2y, breadth_pct, spy_vs_200d)
+        label = _hold(raw, prev, spy_vs_200d)
         snap = MarketRegime(
             as_of=datetime.now(timezone.utc),
             vix=vix_now,
@@ -201,12 +230,13 @@ def compute_today() -> dict:
             regime_label=label,
             meta={"sources": {"vix": "Yahoo ^VIX" if yahoo_vix else "FRED VIXCLS", "t10y2y": "FRED T10Y2Y"},
                   "vix_date": next((d for d, v in reversed(vix_rows) if v is not None), None),
-                  "spy_vs_200d": round(spy_vs_200d, 4) if spy_vs_200d is not None else None},
+                  "spy_vs_200d": round(spy_vs_200d, 4) if spy_vs_200d is not None else None,
+                  "raw_label": raw},  # before the hysteresis band
         )
         s.add(snap)
     logger.info(
-        "regime: vix={} dvix5={} spy_trend={} spy_vs_200d={} t10y2y={} breadth={}% -> {}",
-        vix_now, vix_5d, spy_trend, spy_vs_200d, t10y2y, breadth_pct, label,
+        "regime: vix={} dvix5={} spy_trend={} spy_vs_200d={} t10y2y={} breadth={}% -> {} (raw {})",
+        vix_now, vix_5d, spy_trend, spy_vs_200d, t10y2y, breadth_pct, label, raw,
     )
     return {
         "vix": vix_now, "vix_5d_change": vix_5d,
