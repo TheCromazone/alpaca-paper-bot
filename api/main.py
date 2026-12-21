@@ -1,22 +1,40 @@
 """Read-only JSON API over the trading SQLite DB.
 
-Exposes endpoints the Next.js dashboard consumes. CORS is scoped to localhost
-only — this service is not intended for internet exposure.
+Exposes endpoints the Next.js dashboard consumes. CORS is scoped to localhost.
+The hosted dashboard reaches it through a tunnel (Vercel → Tailscale Funnel),
+and anything that arrives through a proxy must carry X-Api-Key (see
+``TunnelKeyMiddleware``).
 """
 from __future__ import annotations
 
+import asyncio
+import hmac
+import json
 import re
+import threading
+import time
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import AsyncIterator, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
+from sqlalchemy.orm import selectinload
 
-from bot.config import settings
+from bot import schedule as schedule_mod
+from bot.company import get_profile
+from bot.config import (
+    LLM_MAX_GROSS_EXPOSURE_PCT,
+    LLM_MAX_POSITIONS,
+    LLM_MAX_SECTOR_EXPOSURE_PCT,
+    LLM_MIN_CASH_RESERVE_PCT,
+    LLM_MAX_POSITION_PCT,
+    settings,
+)
 from bot.db import (
-    CompanyProfile,
+    BotSetting,
     Decision,
     EarningsCalendar,
     EarningsHistory,
@@ -31,11 +49,17 @@ from bot.db import (
     Signal,
     Trade,
     init_db,
+    set_setting,
 )
+from bot.llm import chat_agent, ollama_client
 from bot.llm import memory as llm_memory
+from bot.llm.tools import EARNINGS_BLACKOUT_DAYS
+from bot.risk import RISK_APPETITE_KEY, appetite_profile
 from bot.manual_trade import ManualTradeError, manual_trade
 from bot.performance import (
     benchmark_since_inception,
+    bought_today,
+    despike_equity,
     realized_performance,
     signal_attribution,
 )
@@ -118,6 +142,39 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost"}
+_PROXY_HEADERS = (b"x-forwarded-for", b"forwarded", b"x-real-ip",
+                  b"cf-connecting-ip", b"tailscale-funnel-request")
+
+
+class TunnelKeyMiddleware:
+    """Require X-Api-Key on any request that didn't come straight from this PC.
+
+    The hosted dashboard arrives via Vercel → Tailscale Funnel, which brings a
+    non-loopback Host and forwarding headers. The local :3001 dashboard,
+    Playwright and scripts hit 127.0.0.1:8765 directly and stay open. Fails
+    closed: with API_TOKEN unset every proxied request is refused. Pure ASGI
+    (not @app.middleware) so the Desk's SSE stream and disconnect detection
+    pass through untouched.
+    """
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = dict(scope["headers"])
+        host = headers.get(b"host", b"").decode("latin-1").rsplit(":", 1)[0]
+        direct = host in _LOOPBACK_HOSTS and not any(h in headers for h in _PROXY_HEADERS)
+        token = settings.api_token.encode()
+        if direct or (token and hmac.compare_digest(headers.get(b"x-api-key", b""), token)):
+            return await self.app(scope, receive, send)
+        await JSONResponse({"detail": "unauthorized"}, status_code=401)(scope, receive, send)
+
+
+app.add_middleware(TunnelKeyMiddleware)
+
 init_db()
 
 
@@ -141,6 +198,61 @@ def health() -> dict:
     return {"ok": True, "now": _iso_utc(datetime.now(timezone.utc))}
 
 
+@app.get("/risk/limits")
+def risk_limits() -> dict:
+    """Machine-readable limits used by both order validation and dashboard.
+
+    Exposing the code-owned policy prevents UI labels from drifting away from
+    the actual trust-boundary checks.
+    """
+    return {
+        "max_position_pct": LLM_MAX_POSITION_PCT,
+        "max_positions": LLM_MAX_POSITIONS,
+        "max_gross_exposure_pct": LLM_MAX_GROSS_EXPOSURE_PCT,
+        "min_cash_reserve_pct": LLM_MIN_CASH_RESERVE_PCT,
+        "max_sector_exposure_pct": LLM_MAX_SECTOR_EXPOSURE_PCT,
+        "earnings_blackout_days": EARNINGS_BLACKOUT_DAYS,
+    }
+
+
+def _appetite_payload() -> dict:
+    """Current dial level + the effective caps it produces. Shared by GET
+    and POST so the dashboard can render from either response identically."""
+    profile = appetite_profile()
+    with SessionLocal() as s:
+        row = s.get(BotSetting, RISK_APPETITE_KEY)
+    return {
+        "level": profile["level"],
+        "label": profile["label"],
+        "stance": profile["stance"],
+        "effective": {
+            "max_position_pct": round(LLM_MAX_POSITION_PCT * profile["position_pct_mult"], 4),
+            "max_new_per_day": profile["max_new_per_day"],
+            "trailing_stop_pct": profile["trailing_stop_pct"],
+            "midday_cut_pct": profile["midday_cut_pct"],
+            "picks_max_pct": profile["picks_max_pct"],
+        },
+        "updated_at": _iso_utc(row.updated_at) if row else None,
+    }
+
+
+@app.get("/bot/appetite")
+def get_appetite() -> dict:
+    return _appetite_payload()
+
+
+class AppetiteRequest(BaseModel):
+    level: int = Field(..., ge=-2, le=2)
+
+
+@app.post("/bot/appetite")
+def post_appetite(req: AppetiteRequest) -> dict:
+    """Set the risk-appetite dial. Takes effect on the next order the tool
+    layer validates — no bot restart needed (it re-reads per call)."""
+    set_setting(RISK_APPETITE_KEY, str(req.level))
+    return _appetite_payload()
+
+
 @app.get("/portfolio/summary")
 def portfolio_summary() -> dict:
     """Live portfolio snapshot — calls Alpaca directly so the dashboard
@@ -160,11 +272,14 @@ def portfolio_summary() -> dict:
     try:
         acct = _alpaca().account()
         live_positions = _alpaca().positions()
-        spy_close: float | None = None
-        try:
-            spy_close = _alpaca().latest_quotes(["SPY"]).get("SPY")
-        except Exception:
-            pass
+        # Same rule as the sync's snapshot mark: the held SPY position's last
+        # trade; the IEX quote midpoint only when SPY isn't held.
+        spy_close: float | None = next((p.market_price for p in live_positions if p.symbol == "SPY"), None)
+        if not spy_close:
+            try:
+                spy_close = _alpaca().latest_quotes(["SPY"]).get("SPY")
+            except Exception:
+                pass
 
         sectors: dict[str, float] = {}
         for p in live_positions:
@@ -235,7 +350,9 @@ def portfolio_summary() -> dict:
 
 @app.get("/portfolio/history")
 def portfolio_history(days: int = Query(30, ge=1, le=365)) -> list[dict]:
-    """Equity history + SPY close for P&L vs SPY."""
+    """Equity history + SPY close for P&L vs SPY. Glitch snapshots are
+    filtered out (see bot.performance.despike_equity) so charts and
+    drawdown stats reflect the market, not broker sync hiccups."""
     since = datetime.now(timezone.utc) - timedelta(days=days)
     with SessionLocal() as s:
         rows = s.scalars(
@@ -245,7 +362,7 @@ def portfolio_history(days: int = Query(30, ge=1, le=365)) -> list[dict]:
         ).all()
     return [
         {"at": _iso_utc(r.at), "equity": r.equity, "spy_close": r.spy_close}
-        for r in rows
+        for r in despike_equity(rows)
     ]
 
 
@@ -317,12 +434,13 @@ def positions() -> list[dict]:
                         latest_trades[t.ticker] = t
             # Local-DB Position rows for stop info (peak_price, stop_order_id).
             with SessionLocal() as s:
+                bought = bought_today(s)
                 local_pos = {
                     p.ticker: p
                     for p in s.scalars(select(Position)).all()
                 }
         else:
-            local_pos = {}
+            local_pos, bought = {}, {}
 
         out = []
         for p in sorted(live, key=lambda x: -x.market_value):
@@ -363,6 +481,7 @@ def positions() -> list[dict]:
                 "decision_at": decision_at,
                 "decision_action": decision_action,
                 "stop_order_id": local.stop_order_id if local else None,
+                "bought_today": bought.get(p.symbol),
             })
         return out
     except Exception as exc:
@@ -371,6 +490,7 @@ def positions() -> list[dict]:
         # Original DB-only path (keeps the dashboard alive in degraded mode).
         with SessionLocal() as s:
             rows = s.scalars(select(Position).order_by(desc(Position.market_value))).all()
+            bought = bought_today(s)
             out = []
             for p in rows:
                 stop_price = p.peak_price * (1 - (p.trail_pct or LLM_TRAILING_STOP_PCT)) if p.peak_price else 0
@@ -399,6 +519,7 @@ def positions() -> list[dict]:
                     "decision_at": _iso_utc(d.at) if d else None,
                     "decision_action": d.action if d else None,
                     "stop_order_id": p.stop_order_id,
+                    "bought_today": bought.get(p.ticker),
                 })
         return out
 
@@ -416,7 +537,7 @@ def trades(limit: int = Query(100, ge=1, le=500)) -> list[dict]:
     """
     with SessionLocal() as s:
         rows = s.scalars(
-            select(Trade).order_by(desc(Trade.submitted_at)).limit(limit)
+            select(Trade).options(selectinload(Trade.decisions)).order_by(desc(Trade.submitted_at)).limit(limit)
         ).all()
         local: list[dict] = []
         local_ids: set[str] = set()
@@ -439,6 +560,7 @@ def trades(limit: int = Query(100, ge=1, le=500)) -> list[dict]:
                 "composite_score": decision.composite_score if decision else None,
                 "score_breakdown": decision.score_breakdown if decision else None,
                 "action": decision.action if decision else None,
+                "sleeve": t.sleeve,
                 "source": "local",
             })
 
@@ -565,8 +687,14 @@ def regime_today() -> dict:
     return {
         "as_of": _iso_utc(row.as_of),
         "vix": row.vix,
+        # The session the VIX close belongs to (null on snapshots older than
+        # 2026-11-09): the snapshot time alone hid a 2-session-old VIX.
+        "vix_date": (row.meta or {}).get("vix_date"),
         "vix_5d_change": row.vix_5d_change,
         "spy_trend": row.spy_trend,
+        # SPY's last close vs its 200d MA (null before 2026-11-22): below zero
+        # voids the label's uptrend bonus.
+        "spy_vs_200d": (row.meta or {}).get("spy_vs_200d"),
         "t10y2y": row.t10y2y,
         "breadth_pct": row.breadth_pct,
         "regime_label": row.regime_label,
@@ -704,77 +832,18 @@ def tape(limit: int = 16) -> list[dict]:
 # Company dossier + market recap (dashboard v2 — holdings detail & Closing Bell)
 # ---------------------------------------------------------------------------
 
-_PROFILE_TTL = timedelta(days=30)
-_TICKER_RX = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
-
-
-def _fetch_profile_yf(ticker: str) -> dict | None:
-    """Pull company metadata from yfinance. Returns None on any failure —
-    callers fall back to a stale cache row or 404. Import is deferred so the
-    API still boots if yfinance is missing/broken."""
-    try:
-        import yfinance as yf
-        info = yf.Ticker(ticker).info or {}
-    except Exception as exc:
-        from loguru import logger as _logger
-        _logger.warning("yfinance profile fetch failed for {}: {}", ticker, exc)
-        return None
-    name = info.get("longName") or info.get("shortName")
-    description = info.get("longBusinessSummary")
-    if not name and not description:
-        return None
-    return {
-        "name": name,
-        "sector": info.get("sector"),
-        "industry": info.get("industry"),
-        "description": description,
-        "website": info.get("website"),
-        "exchange": info.get("exchange"),
-        "country": info.get("country"),
-        "market_cap": info.get("marketCap"),
-        "employees": info.get("fullTimeEmployees"),
-    }
-
-
-def _profile_dict(row: CompanyProfile) -> dict:
-    return {
-        "ticker": row.ticker,
-        "name": row.name,
-        "sector": row.sector,
-        "industry": row.industry,
-        "description": row.description,
-        "website": row.website,
-        "exchange": row.exchange,
-        "country": row.country,
-        "market_cap": row.market_cap,
-        "employees": row.employees,
-        "fetched_at": _iso_utc(row.fetched_at),
-    }
-
-
 @app.get("/company/{ticker}")
 def company(ticker: str) -> dict:
     """Company profile for the holdings dossier — read-through cache over
-    yfinance with a 30-day TTL. Serves a stale row rather than erroring when
-    yfinance is unreachable; 404 only when we have nothing at all."""
-    ticker = ticker.upper().strip()
-    if not _TICKER_RX.match(ticker):
-        raise HTTPException(400, f"invalid ticker {ticker!r}")
-    now = datetime.now(timezone.utc)
-    with SessionLocal() as s:
-        row = s.get(CompanyProfile, ticker)
-    fetched = row.fetched_at if row else None
-    if fetched is not None and fetched.tzinfo is None:
-        fetched = fetched.replace(tzinfo=timezone.utc)
-    if fetched is None or (now - fetched) > _PROFILE_TTL:
-        data = _fetch_profile_yf(ticker)
-        if data:
-            with SessionLocal.begin() as s:
-                row = s.merge(CompanyProfile(ticker=ticker, fetched_at=now, **data))
-        elif row is None:
-            raise HTTPException(404, f"no profile available for {ticker}")
-        # else: yfinance failed but we hold a stale row — serve it.
-    return _profile_dict(row)
+    yfinance with a 30-day TTL (bot.company). Serves a stale row rather than
+    erroring when yfinance is unreachable; 404 only when we have nothing."""
+    try:
+        prof = get_profile(ticker)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    if prof is None:
+        raise HTTPException(404, f"no profile available for {ticker.upper().strip()}")
+    return prof
 
 
 _ANALYST_RX = re.compile(
@@ -1104,57 +1173,13 @@ def memory_file(name: str) -> dict:
     }
 
 
-# Canonical routine schedule — mirrors what ``bot/main.py`` will register at
-# Phase 5 cutover. Exposed via the API so the dashboard can countdown to the
-# next firing without needing to peek at APScheduler internals over RPC.
-# Times are in America/New_York; cron-style tuple (day_of_week, hour, minute).
-_ROUTINE_SCHEDULE: list[dict] = [
-    {"name": "premarket",     "day_of_week": "mon-fri", "hour": 7,  "minute": 0},
-    {"name": "execute",       "day_of_week": "mon-fri", "hour": 9,  "minute": 30},
-    {"name": "midday",        "day_of_week": "mon-fri", "hour": 13, "minute": 0},
-    {"name": "close",         "day_of_week": "mon-fri", "hour": 16, "minute": 0},
-    {"name": "weekly_review", "day_of_week": "fri",     "hour": 17, "minute": 0},
-]
-
-
-def _next_firing_utc(entry: dict) -> datetime:
-    """Compute the next UTC datetime that matches the given cron tuple.
-
-    Uses APScheduler's ``CronTrigger`` with ``timezone="America/New_York"``
-    so DST is automatic; returns the tz-aware UTC equivalent.
-    """
-    from apscheduler.triggers.cron import CronTrigger
-    trig = CronTrigger(
-        day_of_week=entry["day_of_week"],
-        hour=entry["hour"],
-        minute=entry["minute"],
-        timezone="America/New_York",
-    )
-    now = datetime.now(timezone.utc)
-    fire = trig.get_next_fire_time(None, now)  # previous_fire_time=None
-    return fire.astimezone(timezone.utc)
-
-
 @app.get("/routines/next")
 def routines_next() -> dict:
-    """Return the next-firing time for each routine + which one is next up.
-
-    Dashboard renders the next-up countdown prominently and lists the other
-    four in a smaller schedule strip.
-    """
+    """Next-firing time for each routine + which one is next up. The
+    schedule itself lives in ``bot.schedule`` (America/New_York cron
+    tuples, shared with the chat agent's status tool)."""
     now = datetime.now(timezone.utc)
-    entries: list[dict] = []
-    for entry in _ROUTINE_SCHEDULE:
-        fire_utc = _next_firing_utc(entry)
-        entries.append({
-            "name": entry["name"],
-            "day_of_week": entry["day_of_week"],
-            "hour": entry["hour"],
-            "minute": entry["minute"],
-            "next_fire_utc": _iso_utc(fire_utc),
-            "seconds_until": max(0, int((fire_utc - now).total_seconds())),
-        })
-    entries.sort(key=lambda e: e["seconds_until"])
+    entries = schedule_mod.next_routines(now)
     return {
         "now_utc": _iso_utc(now),
         "routines_enabled": settings.llm_routines_enabled,
@@ -1218,8 +1243,144 @@ def trade_manual(req: ManualTradeRequest) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# The Desk — dashboard chat agent on local Ollama, streamed over SSE.
+# ---------------------------------------------------------------------------
+# Sessions are in-process (the drawer keeps its own transcript); the agent
+# runs in a worker thread and hands events to the async generator through
+# an asyncio.Queue. A client disconnect flips the cancel flag so the Ollama
+# stream is closed rather than left generating into the void.
+
+_chat_sessions: dict[str, chat_agent.ChatSession] = {}
+_CHAT_SESSION_CAP = 32
+_SSE_HEADERS = {"Cache-Control": "no-store", "X-Accel-Buffering": "no", "Connection": "keep-alive"}
+
+
+def _chat_session(sid: str | None, model: str | None) -> chat_agent.ChatSession:
+    s = _chat_sessions.get(sid or "")
+    if s is None or (model and s.model != model):
+        s = chat_agent.ChatSession(model=model or settings.chat_model)
+        _chat_sessions[s.id] = s
+        while len(_chat_sessions) > _CHAT_SESSION_CAP:
+            oldest = min(_chat_sessions.values(), key=lambda x: x.last_used)
+            _chat_sessions.pop(oldest.id, None)
+    s.last_used = time.time()
+    return s
+
+
+def _sse(ev: dict) -> str:
+    return f"data: {json.dumps(ev, default=str)}\n\n"
+
+
+async def _chat_stream(request: Request, session: chat_agent.ChatSession, work) -> "AsyncIterator[str]":
+    loop = asyncio.get_running_loop()
+    q: asyncio.Queue = asyncio.Queue()
+    cancel = threading.Event()
+
+    def emit(ev: dict | None) -> None:
+        loop.call_soon_threadsafe(q.put_nowait, ev)
+
+    def runner() -> None:
+        try:
+            work(emit, cancel)
+        except Exception as exc:
+            from loguru import logger as _logger
+            _logger.exception("desk chat crashed: {}", exc)
+            emit({"t": "error", "message": f"{exc.__class__.__name__}: {exc}"})
+        finally:
+            session.lock.release()
+            emit({"t": "done"})
+            emit(None)
+
+    threading.Thread(target=runner, daemon=True, name="desk-chat").start()
+    yield _sse({"t": "sid", "sid": session.id, "model": session.model})
+    while True:
+        try:
+            ev = await asyncio.wait_for(q.get(), timeout=1.0)
+        except asyncio.TimeoutError:
+            if await request.is_disconnected():
+                cancel.set()
+                return
+            yield ": ping\n\n"
+            continue
+        if ev is None:
+            return
+        yield _sse(ev)
+
+
+class ChatRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=8000)
+    sid: Optional[str] = None
+    model: Optional[str] = None
+
+
+class ChatConfirmRequest(BaseModel):
+    sid: str
+    id: str
+    approved: bool
+
+
+@app.get("/chat/status")
+def chat_status() -> dict:
+    models = ollama_client.list_models()
+    names = [m["name"] for m in models]
+    default = settings.chat_model if settings.chat_model in names else (names[0] if names else None)
+    # If another local app has our model resident at a different context
+    # size, Ollama reloads it on the first Desk turn (~20 s). Surface that.
+    resident = next((m for m in ollama_client.loaded() if m["name"] == default), None) if default else None
+    return {
+        "ok": bool(models),
+        "url": settings.ollama_url,
+        "models": models,
+        "default": default,
+        "num_ctx": settings.chat_num_ctx,
+        "loaded_context": resident["context_length"] if resident else None,
+        "hint": None if models else f"Ollama is not reachable at {settings.ollama_url} — run `ollama serve`",
+    }
+
+
+def _acquire(session: chat_agent.ChatSession) -> None:
+    if not session.lock.acquire(blocking=False):
+        raise HTTPException(409, "the Desk is still answering — press Stop first")
+
+
+@app.post("/chat")
+async def chat(req: ChatRequest, request: Request) -> StreamingResponse:
+    if not ollama_client.list_models():
+        raise HTTPException(503, f"Ollama is not reachable at {settings.ollama_url} — run `ollama serve`")
+    session = _chat_session(req.sid, req.model)
+    _acquire(session)
+    chat_agent.abandon_pending(session)  # a new message supersedes an unconfirmed card
+    session.messages.append({"role": "user", "content": req.text.strip()})
+    return StreamingResponse(
+        _chat_stream(request, session, lambda emit, cancel: chat_agent.run(session, emit, cancel)),
+        media_type="text/event-stream", headers=_SSE_HEADERS,
+    )
+
+
+@app.post("/chat/confirm")
+async def chat_confirm(req: ChatConfirmRequest, request: Request) -> StreamingResponse:
+    session = _chat_sessions.get(req.sid)
+    if session is None or session.pending is None or session.pending.call["id"] != req.id:
+        raise HTTPException(409, "that action is no longer pending")
+    _acquire(session)
+    session.last_used = time.time()
+    return StreamingResponse(
+        _chat_stream(request, session, lambda emit, cancel: chat_agent.resolve_pending(session, req.approved, emit, cancel)),
+        media_type="text/event-stream", headers=_SSE_HEADERS,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Terminal read models (Bloomberg-style launchpad) — see api/terminal.py.
 # ---------------------------------------------------------------------------
 from api.terminal import router as _terminal_router  # noqa: E402
+from api.agentic import router as _agent_router  # noqa: E402
+from api.rules_api import router as _rules_router  # noqa: E402
+from api.intel_api import router as _intel_router  # noqa: E402
+from api.lab_api import router as _lab_router  # noqa: E402
 
 app.include_router(_terminal_router)
+app.include_router(_agent_router)
+app.include_router(_rules_router)
+app.include_router(_intel_router)
+app.include_router(_lab_router)

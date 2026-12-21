@@ -19,7 +19,7 @@ specific dates against the Fed/BLS calendars before any binary trade.
 - **Jul 28–29**
 - **Sep 15–16** — SEP refresh
 - **Oct 27–28**
-- **Dec 15–16** — SEP refresh
+- **Dec 8–9** — SEP refresh (corrected 2026-10-14 from Dec 15–16 per the Fed calendar)
 
 **Trade implication**: announcements at 14:00 ET, presser 14:30 ET.
 Short rates / banks / housing-related names move most. If the bot is

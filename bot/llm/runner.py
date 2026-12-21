@@ -9,13 +9,16 @@ without replaying the content.
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Iterator
 
 from loguru import logger
 from sqlalchemy import func, select
 
 from bot.config import (
+    LLM_EFFORT_BY_ROUTINE,
     LLM_MAX_TOOL_ITERATIONS,
     LLM_TURN_THROTTLE_SECONDS,
     LLM_PREMARKET_MAX_ITERATIONS,
@@ -24,10 +27,10 @@ from bot.config import (
     LLM_RATE_LIMIT_RETRIES,
     settings,
 )
+from bot import control, events
 from bot.db import LLMRun, SessionLocal
 from bot.llm import prompts, tools
 from bot.llm.anthropic_client import AnthropicClient
-from bot.llm.anthropic_client import compute_cost_usd as _anthropic_cost
 
 try:
     from anthropic import RateLimitError as _RateLimitError  # SDK >=0.40
@@ -38,6 +41,20 @@ try:
     from openai import RateLimitError as _OpenAIRateLimitError  # openai >=1.x
 except Exception:  # pragma: no cover
     _OpenAIRateLimitError = None  # type: ignore
+
+
+# Set by bot.main's retry loop to run one attempt on the fallback backend
+# (local Ollama) instead of settings.llm_provider.
+_provider_override: ContextVar[str | None] = ContextVar("llm_provider_override", default=None)
+
+
+@contextmanager
+def provider_override(provider: str | None) -> Iterator[None]:
+    tok = _provider_override.set(provider)
+    try:
+        yield
+    finally:
+        _provider_override.reset(tok)
 
 
 _SUMMARY_CAP_CHARS = 2048
@@ -78,33 +95,42 @@ def _args_summary(args: dict) -> dict:
     return out
 
 
-def _compute_cost(provider: str, usage: dict) -> float:
-    """Per-token USD cost for the active provider.
+_TRANSCRIPT_STR_CAP = 1500
+_TRANSCRIPT_RESULT_CAP = 3000
 
-    Codex via Plus is flat-fee; tokens are still counted for observability
-    but the dollar figure is always 0.0 so the daily-budget guard never
-    fires on that path.
-    """
-    if provider == "codex_oauth":
-        return 0.0
-    return _anthropic_cost(
-        usage["input"], usage["output"],
-        usage["cache_read"], usage["cache_write"], usage["web_search"],
-    )
+
+def _clip(v: Any, cap: int = _TRANSCRIPT_STR_CAP) -> Any:
+    if isinstance(v, str):
+        return v if len(v) <= cap else v[: cap - 1] + "…"
+    if isinstance(v, dict):
+        return {k: _clip(x, cap) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_clip(x, cap) for x in v[:50]]
+    return v
 
 
 def run_routine(routine: str) -> int:
     """Drive one routine end-to-end. Returns the ``LLMRun.id``.
 
     Safe to call from tests with ``DRY_RUN=true`` — none of the buys / sells
-    reach Alpaca in that mode.
+    reach Alpaca in that mode. Handlers see ``control.current_source() ==
+    routine`` for the whole run (PAUSE, approval mode, sleeve tagging).
     """
-    provider = (settings.llm_provider or "anthropic").lower()
+    with control.acting_as(routine):
+        return _run_routine(routine)
+
+
+def _run_routine(routine: str) -> int:
+    provider = (_provider_override.get() or settings.llm_provider or "anthropic").lower()
+    # Flat-fee / free backends: no per-token budget guard.
+    flat = provider in ("codex_oauth", "ollama")
 
     # Provider-specific preflight + model selection
     if provider == "codex_oauth":
         active_model = settings.llm_model_codex
         # codex_auth manages the OAuth token; we don't gate on a key string.
+    elif provider == "ollama":
+        active_model = settings.chat_model
     else:
         if not settings.anthropic_api_key:
             logger.warning(
@@ -115,7 +141,7 @@ def run_routine(routine: str) -> int:
 
     # Budget guard only applies to per-token providers. Codex/Plus is flat.
     budget = settings.llm_daily_usd_budget
-    if provider == "codex_oauth":
+    if flat:
         spent_already = 0.0
         budget_remaining = float("inf")
     else:
@@ -142,9 +168,20 @@ def run_routine(routine: str) -> int:
         s.flush()
         run_id = row.id
 
-    # Accumulators persisted to the row at the end.
+    # Accumulators persisted to the row at the end. Cost is summed per turn
+    # (priced by the model that served it); Codex/Plus turns cost 0.0, so the
+    # daily-budget guard never fires on that path.
     usage = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "web_search": 0}
+    usd_cost = 0.0
     tool_trace: list[dict] = []
+    # Full step log for replay (LLMRun.transcript).
+    transcript: list[dict] = []
+
+    def _step(turn_i: int, kind: str, **kw: Any) -> None:
+        transcript.append({"i": len(transcript), "turn": turn_i, "kind": kind,
+                           "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **kw})
+
+    events.record("run_start", routine, f"{routine} routine started", ref=run_id)
     final_text = ""
     status = "ok"
     error_msg: str | None = None
@@ -163,35 +200,42 @@ def run_routine(routine: str) -> int:
         user_prompt = prompts.user_prompt_for(routine)
         messages: list[dict] = [{"role": "user", "content": user_prompt}]
 
-        local_tools = tools.tools_for_routine(routine)
-        # Codex/Plus OAuth path has no server-side web_search tool; surface that
-        # difference to the model via the prompt (handled in prompts.py) rather
-        # than wiring the SDK to a no-op.
+        # Anthropic has a native server-side web_search; every other provider
+        # gets the registry's client-side fallback (Google News RSS). Never both —
+        # two same-named tools in one request is a 400.
         enable_web_search = (
             provider == "anthropic" and routine in {"premarket", "weekly_review"}
+        )
+        local_tools = tools.tools_for_routine(
+            routine, exclude=("web_search",) if enable_web_search else ()
         )
 
         if provider == "codex_oauth":
             from bot.llm.openai_client import CodexClient  # local import — keeps anthropic-only deploys lighter
             client: Any = CodexClient(model=active_model)
+        elif provider == "ollama":
+            from bot.llm.ollama_client import RoutineClient
+            client = RoutineClient(model=active_model)
         else:
-            client = AnthropicClient(model=active_model)
+            client = AnthropicClient(
+                model=active_model,
+                effort=LLM_EFFORT_BY_ROUTINE.get(routine, "medium"),
+            )
 
         for step in range(iter_cap):
             # Throttle: slow back-to-back turns so we don't burst past the
             # org's per-minute input-token limit. Skip the first turn.
-            if step > 0 and LLM_TURN_THROTTLE_SECONDS > 0:
+            if step > 0 and LLM_TURN_THROTTLE_SECONDS > 0 and provider != "ollama":
                 time.sleep(LLM_TURN_THROTTLE_SECONDS)
 
             # Budget guard: recompute each iteration. (Codex/Plus path
             # returns 0.0 — the guard never fires; that's intentional.)
-            in_flight_cost = _compute_cost(provider, usage)
-            if provider != "codex_oauth" and spent_already + in_flight_cost > budget:
+            if not flat and spent_already + usd_cost > budget:
                 logger.warning(
                     "run_routine({}): budget halt at step {} — spent ${:.3f} "
                     "(pre=${:.3f} + step=${:.3f}) > budget ${}",
-                    routine, step, spent_already + in_flight_cost,
-                    spent_already, in_flight_cost, budget,
+                    routine, step, spent_already + usd_cost,
+                    spent_already, usd_cost, budget,
                 )
                 status = "budget_halt"
                 break
@@ -219,6 +263,11 @@ def run_routine(routine: str) -> int:
                     if not is_rl:
                         # Some 429s come back wrapped — fall back to status-code sniff.
                         is_rl = "429" in str(exc) or "rate_limit" in str(exc).lower()
+                    if "usage_limit_reached" in str(exc):
+                        # A spent quota, not a burst limit: backing off inside the
+                        # run only burns the window; fail so the retry loop can
+                        # switch to the fallback backend.
+                        is_rl = False
                     if not is_rl or attempt >= LLM_RATE_LIMIT_RETRIES:
                         raise
                     last_rl_exc = exc
@@ -238,10 +287,33 @@ def run_routine(routine: str) -> int:
             usage["cache_read"]   += turn.cache_read_tokens
             usage["cache_write"]  += turn.cache_write_tokens
             usage["web_search"]   += turn.web_search_calls
+            usd_cost              += turn.usd_cost
 
             # Append the assistant turn verbatim so the next call sees the
-            # full conversation (tool_use ids, etc.).
+            # full conversation (tool_use ids, thinking blocks, etc.).
             messages.append({"role": "assistant", "content": turn.content})
+            turn_text = _extract_text(turn.content)
+            if turn_text:
+                _step(step, "text", text=_clip(turn_text, 4000))
+
+            if turn.stop_reason == "pause_turn":
+                # The server-side web_search loop paused mid-turn. Re-send the
+                # conversation as-is (no "continue" message) and it resumes.
+                continue
+            if turn.stop_reason in ("refusal", "max_tokens"):
+                # Never execute tool calls from a refused or truncated turn —
+                # a cut-off place_buy could carry a half-written notional.
+                status = "failed"
+                if turn.stop_reason == "refusal":
+                    category = (turn.stop_details or {}).get("category")
+                    error_msg = f"refusal (category={category})"
+                else:
+                    error_msg = (
+                        "hit max_tokens mid-turn; raise LLM_MAX_OUTPUT_TOKENS "
+                        "or lower the routine's effort"
+                    )
+                logger.warning("run_routine({}): {}", routine, error_msg)
+                break
 
             # Collect tool_use blocks, dispatch handlers, collect tool_results.
             tool_uses = [b for b in turn.content if b.get("type") == "tool_use"]
@@ -261,6 +333,7 @@ def run_routine(routine: str) -> int:
                     targs = {}
                 t0 = time.monotonic()
                 ok = True
+                step_out: dict[str, Any] = {}
                 try:
                     if not tools.routine_allows(tname, routine):
                         # Shouldn't happen — we filtered definitions — but
@@ -271,6 +344,11 @@ def run_routine(routine: str) -> int:
                         )
                     result = tools.handler_for(tname)(targs)
                     result_str = _jsonify(result)
+                    step_out["result"] = _clip(result_str, _TRANSCRIPT_RESULT_CAP)
+                    if tname == "web_search":
+                        # Client-side searches land in the same ledger column
+                        # Anthropic's server tool reports via turn.web_search_calls.
+                        usage["web_search"] += 1
                     tool_results.append({
                         "type": "tool_result",
                         "tool_use_id": tu.get("id"),
@@ -278,6 +356,7 @@ def run_routine(routine: str) -> int:
                     })
                 except tools.ToolError as exc:
                     ok = False
+                    step_out["error"] = _clip(str(exc), 1000)
                     tool_results.append({
                         "type": "tool_result",
                         "tool_use_id": tu.get("id"),
@@ -286,6 +365,7 @@ def run_routine(routine: str) -> int:
                     })
                 except Exception as exc:
                     ok = False
+                    step_out["error"] = _clip(f"Internal error: {exc!r}", 1000)
                     logger.exception("tool {} crashed: {}", tname, exc)
                     tool_results.append({
                         "type": "tool_result",
@@ -294,12 +374,14 @@ def run_routine(routine: str) -> int:
                         "is_error": True,
                     })
                 finally:
+                    ms = round((time.monotonic() - t0) * 1000, 1)
                     tool_trace.append({
                         "name": tname,
                         "args": _args_summary(targs),
                         "ok": ok,
-                        "ms": round((time.monotonic() - t0) * 1000, 1),
+                        "ms": ms,
                     })
+                    _step(step, "tool", name=tname, args=_clip(targs), ok=ok, ms=ms, **step_out)
 
             messages.append({"role": "user", "content": tool_results})
 
@@ -329,9 +411,6 @@ def run_routine(routine: str) -> int:
         error_msg = "model returned an empty response (no text, no tool calls)"
         logger.warning("run_routine({}): {}", routine, error_msg)
 
-    # Final cost computation (provider-aware; codex_oauth returns 0.0).
-    usd_cost = _compute_cost(provider, usage)
-
     with SessionLocal.begin() as s:
         row = s.get(LLMRun, run_id)
         row.finished_at = datetime.now(timezone.utc)
@@ -344,8 +423,17 @@ def run_routine(routine: str) -> int:
         row.usd_cost = usd_cost
         row.tool_calls = len(tool_trace)
         row.tool_trace = tool_trace
+        row.transcript = transcript
         row.summary = (final_text or "")[:_SUMMARY_CAP_CHARS]
         row.error = error_msg
+
+    events.record(
+        "run_end", routine,
+        f"{routine} {status} · {len(tool_trace)} tools",
+        detail=(error_msg or final_text or "")[:1000] or None,
+        severity=2 if status != "ok" else 0, ref=run_id,
+        payload={"status": status, "tools": len(tool_trace)},
+    )
 
     logger.info(
         "routine {} done: status={} tools={} tokens_in={} tokens_out={} "

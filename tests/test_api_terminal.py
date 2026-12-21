@@ -27,7 +27,7 @@ def client(monkeypatch):
     from api.main import app
 
     monkeypatch.setattr(term, "_yf_news", lambda t: [])  # never hit Yahoo in tests
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1:8765")
 
 
 @pytest.mark.parametrize("path", ENDPOINTS)
@@ -75,6 +75,46 @@ def test_terminal_endpoints_with_data(client):
     assert risk["effective_n"] == 1.0
     brief = client.get("/terminal/brief").json()
     assert brief["counts"]["breach"] + brief["counts"]["act"] + brief["counts"]["watch"] + brief["counts"]["info"] == len(brief["items"])
+
+
+def test_heatmap_and_monitor_splice_the_live_mark_over_daily_bars(client, monkeypatch):
+    import api.terminal as term
+
+    _seed()  # newest bar is yesterday; AAPL closed at 200 × 1.259
+    today = datetime.now(timezone.utc).date()
+    prior = 200.0 * 1.259
+    monkeypatch.setattr(term, "_live_marks", lambda tickers=(): {
+        "AAPL": (today, prior * 0.9, datetime.now(timezone.utc)),
+        "GLD": (today - timedelta(days=10), 1.0, None),  # older than the newest bar: ignored
+    })
+    heat = client.get("/terminal/heatmap").json()
+    aapl = next(c for c in heat["cells"] if c["ticker"] == "AAPL")
+    assert aapl["chg_1d"] == pytest.approx(-0.10, abs=1e-4)  # live vs prior close
+    assert heat["as_of"] == today.isoformat() and heat["live_at"] is not None
+    mon = client.get("/terminal/monitor").json()
+    gld = next(r for r in mon["rows"] if r["ticker"] == "GLD")
+    assert gld["chg_1d"] == pytest.approx(0.001 / 1.258, abs=1e-5)  # bar-to-bar, untouched
+
+
+def test_session_marks_take_the_live_trade_in_session_else_the_daily_close():
+    from datetime import date
+    from types import SimpleNamespace as NS
+
+    from bot.alpaca_client import AlpacaClient
+
+    utc = timezone.utc
+    bar = NS(close=100.0, timestamp=datetime(2026, 11, 12, 5, tzinfo=utc))  # session Nov 12 (00:00 ET)
+    snaps = {
+        "LIVE": NS(daily_bar=bar, latest_trade=NS(price=93.0, timestamp=datetime(2026, 11, 12, 15, 10, tzinfo=utc))),  # 10:10 ET
+        "AFTER": NS(daily_bar=bar, latest_trade=NS(price=90.0, timestamp=datetime(2026, 11, 12, 22, 0, tzinfo=utc))),  # 17:00 ET
+        "NOBAR": NS(daily_bar=None, latest_trade=None),
+    }
+    c = AlpacaClient.__new__(AlpacaClient)  # no SDK clients, no network
+    c.data = NS(get_stock_snapshot=lambda req: snaps)
+    out = c.session_marks(["LIVE", "AFTER", "NOBAR"])
+    assert out["LIVE"] == (date(2026, 11, 12), 93.0, snaps["LIVE"].latest_trade.timestamp)
+    assert out["AFTER"] == (date(2026, 11, 12), 100.0, None)  # after-hours print: the bar close
+    assert "NOBAR" not in out
 
 
 def test_wire_only_carries_ticker_tagged_headlines(client):
@@ -143,6 +183,30 @@ def test_guard_dollars_past_is_guard_minus_last_times_qty(client):
     assert m["usd_beyond"] == g["usd_beyond"] and m["guard_distance"] == g["guard_distance"]
 
 
+def test_brief_reads_a_selloff_drawdown_binding_guard_and_the_200d(client):
+    day = datetime.now(timezone.utc)
+    while day.weekday() >= 5:  # snapshots must land on sessions
+        day -= timedelta(days=1)
+    with SessionLocal.begin() as s:
+        # $55k peak two weeks back, $48k now: −12.7%, the deepest on record.
+        for weeks, eq in ((3, 50_000), (2, 55_000), (1, 52_000), (0, 48_000)):
+            s.add(PortfolioSnapshot(at=day - timedelta(weeks=weeks), equity=eq, cash=9_000,
+                                    buying_power=1, spy_close=500 - 20 * (3 - weeks)))
+        # peak 100 → 10% trail stop 90.00; avg 96 → −7% cut 89.28. Last 91 is
+        # within 2% of both, and the stop is the one a falling price hits first.
+        s.add(Position(ticker="AAPL", qty=10, avg_cost=96.0, market_price=91.0, market_value=910.0,
+                       unrealized_pnl=-50.0, peak_price=100.0))
+        s.add(MarketRegime(as_of=day, vix=35.9, breadth_pct=29.8, regime_label="risk_off",
+                           meta={"spy_vs_200d": -0.056}))
+    items = client.get("/terminal/brief").json()["items"]
+    dd = next(i["text"] for i in items if i["text"].startswith("Drawdown"))
+    assert "12.73%" in dd and "$55,000 peak" in dd and "deepest on record" in dd and "SPY is" in dd
+    watch = next(i for i in items if i["kind"] == "risk" and i["ticker"] == "AAPL")
+    assert watch["metrics"]["action"] == "WATCH stop" and "trailing stop ($90.00)" in watch["text"]
+    macro = next(i["text"] for i in items if i["kind"] == "macro")
+    assert "Regime RISK OFF" in macro and "5.60% vs 200DMA" in macro and "core target halve" in macro
+
+
 def test_breached_stop_status_follows_who_will_actually_sell(client, monkeypatch):
     from bot.config import settings
     from bot.db import JobRun
@@ -160,3 +224,16 @@ def test_breached_stop_status_follows_who_will_actually_sell(client, monkeypatch
     assert item()["metrics"]["action"] == "SELL @ next sync"
     assert item()["metrics"]["stop_enforced_by"] == "synthetic"
     assert client.get("/bot/status").json()["synthetic_stops"] is True
+
+
+def test_the_spy_core_is_not_a_sector_cap_breach(client):
+    now = datetime.now(timezone.utc)
+    with SessionLocal.begin() as s:
+        s.add(PortfolioSnapshot(at=now, equity=100_000, cash=10_000, buying_power=0, spy_close=700))
+        for t, mv in (("SPY", 59_000), ("NVDA", 26_000), ("QQQ", 5_000)):
+            s.add(Position(ticker=t, qty=1, avg_cost=mv, market_price=mv, market_value=mv, unrealized_pnl=0,
+                           peak_price=mv, opened_at=now, updated_at=now))
+    load = {x["sector"]: x for x in client.get("/terminal/risk").json()["sector_load"]}
+    assert load["Core"]["over"] is False and load["Core"]["cap"] is None
+    assert load["Tech"]["over"] is True  # picks are still held to the 25% cap
+    assert load["BroadETF"]["weight"] == pytest.approx(0.05)  # an ETF pick isn't the core

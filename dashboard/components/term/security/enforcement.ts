@@ -6,7 +6,7 @@
  *  - Trailing stop: a broker GTC order if one exists; otherwise the 5-min
  *    `sync_account` job sells a breach — it runs even with LLM routines off,
  *    but only while the scheduler is alive and DRY_RUN is off.
- *  - −7% cut: only the 13:00 ET midday routine, i.e. only while `active`
+ *  - midday cut (dial-scaled): only the 13:00 ET midday routine, i.e. only while `active`
  *    (routines enabled and not stale).
  */
 import type { BotStatus } from "@/lib/api";

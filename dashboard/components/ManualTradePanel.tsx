@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, term, ManualTradeResult, PortfolioSummary, PositionRow } from "@/lib/api";
+import { agent, api, term, ManualTradeResult, PortfolioSummary, PositionRow, type ReviewRequest } from "@/lib/api";
+import { pct } from "./agent/shared";
 import { fmtChg, fmtNum, fmtPx, fmtUSD, tone } from "@/lib/format";
 import { RangeBar, marketSession, useNow } from "./term/ui";
 import { sectorName } from "./term/RiskPanel";
+import { useCaps } from "./term/useCaps";
 import s from "./ManualTradePanel.module.css";
 
 /**
@@ -105,13 +107,14 @@ export function ManualTradePanel({ className = "", style }: { className?: string
   const mon = symU && monResp?.rows[0]?.ticker === symU ? monResp.rows[0] : null;
   const { data: earnings } = useQuery({ queryKey: ["earnings", 60], queryFn: () => api.earnings(60), staleTime: 300_000, refetchInterval: 600_000 });
   const now = useNow(30_000);
+  const { blackout: blackoutDays } = useCaps();
   const session = marketSession(now);
   const mktOpen = session.label === "Open";
   const needsQueue = !!now && !mktOpen && !allowAfterHours;
   const sideLit = sideChosen || !!symU;
   const earn = symU ? earnings?.find((e) => e.ticker === symU) ?? null : null;
   const earnDays = earn && now ? daysUntil(earn.report_date, now) : null;
-  const blackout = earnDays != null && earnDays <= 2;
+  const blackout = earnDays != null && earnDays <= blackoutDays;
   const quote1d = mon?.chg_1d ?? quote?.chg_1d ?? null;
   const fromHi = mon?.last != null && mon.hi_52w ? mon.last / mon.hi_52w - 1 : null;
   const heldList = useMemo(() => [...(positions ?? [])].sort((a, b) => b.market_value - a.market_value), [positions]);
@@ -133,6 +136,35 @@ export function ManualTradePanel({ className = "", style }: { className?: string
   const sectorNow = sector ? summary?.sector_breakdown.find((x) => x.sector === sector)?.weight ?? 0 : null;
   const sectorAfter =
     sectorNow != null && equity > 0 ? Math.max(0, sectorNow + ((side === "buy" ? 1 : -1) * proposedNotional) / equity) : null;
+
+  // BOT CAPS — the same order through the bot's own place_buy/place_sell
+  // checks (POST /agent/review), debounced while the trader edits.
+  // Informational: manual tickets bypass the LLM's caps by design.
+  // The request is keyed as a string so the debounce compares by value.
+  const heldQty = existing?.qty ?? 0;
+  const sellQty = sizingMode === "qty" ? Number(qty) || 0 : refPx ? (Number(notional) || 0) / refPx : 0;
+  const reviewKey = !/^[A-Z][A-Z0-9.\-]{0,9}$/.test(symU)
+    ? ""
+    : side === "buy"
+      ? proposedNotional > 0
+        ? JSON.stringify({ side, symbol: symU, notional_usd: Math.round(proposedNotional * 100) / 100 })
+        : ""
+      : heldQty > 0 && sellQty > 0
+        ? JSON.stringify({ side, symbol: symU, qty: Math.min(Math.round(sellQty * 10000) / 10000, heldQty) })
+        : "";
+  const [reviewDeb, setReviewDeb] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setReviewDeb(reviewKey), 450);
+    return () => clearTimeout(id);
+  }, [reviewKey]);
+  const botReview = useQuery({
+    queryKey: ["bot-review", reviewDeb],
+    queryFn: () => agent.review(JSON.parse(reviewDeb) as ReviewRequest),
+    enabled: !!reviewDeb,
+    staleTime: 30_000,
+    refetchInterval: false,
+    retry: false,
+  });
 
   const mut = useMutation({
     mutationFn: () =>
@@ -501,8 +533,39 @@ export function ManualTradePanel({ className = "", style }: { className?: string
                     {overFivePct
                       ? "▲ above the 5% per-position cap"
                       : blackout && side === "buy"
-                        ? `▲ earnings in ${earnDays}d — inside the bot's 2-day blackout`
+                        ? `▲ earnings in ${earnDays}d — inside the bot's ${blackoutDays}-day blackout`
                         : "outside tracked universe — priced by the API at submit"}
+                  </div>
+                )}
+                {reviewKey && (
+                  <div
+                    className={s.botCaps}
+                    data-testid="bot-caps"
+                    title="Informational only: manual tickets bypass the LLM's caps by design. This is what the bot's own order handler would decide for the same order right now."
+                  >
+                    <span className={s.botLbl}>Bot caps</span>
+                    {(() => {
+                      const r = botReview.data;
+                      if (reviewDeb !== reviewKey || (botReview.isFetching && !r)) return <span className={s.dim}>checking…</span>;
+                      if (botReview.isError) return <span className={s.dim}>{(botReview.error as Error).message}</span>;
+                      if (!r) return null;
+                      if (!r.ok)
+                        return (
+                          <span className={s.botNo} title={r.blocked_by}>
+                            bot would refuse: {r.blocked_by}
+                          </span>
+                        );
+                      return (
+                        <span className={s.botOk}>
+                          within the bot&apos;s caps
+                          <span className={s.dim}>
+                            {r.side === "buy"
+                              ? ` · pos ${pct(r.post_position_pct)} · cash ${pct(r.post_cash_reserve_pct)} · sector ${pct(r.post_sector_exposure_pct)}`
+                              : ` · cash after ${pct(r.post_cash_pct)}`}
+                          </span>
+                        </span>
+                      );
+                    })()}
                   </div>
                 )}
                 {mon?.spark && mon.spark.filter((v) => v != null).length > 1 && <MiniChart data={mon.spark} cost={existing?.avg_cost ?? null} />}

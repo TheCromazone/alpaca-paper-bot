@@ -18,9 +18,11 @@
 import Link from "next/link";
 import { useId, useMemo, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, term } from "@/lib/api";
+import { api, term, type PortfolioSummary, type RiskResp } from "@/lib/api";
 import { fmtAge, fmtChg, fmtNum, fmtSignedUSD, tone } from "@/lib/format";
-import { Flash, useNow } from "./ui";
+import { Flash, RollingNumber, useNow } from "./ui";
+import { useReveal } from "@/components/motion/settings";
+import { useCaps } from "./useCaps";
 import { etDay, useHeldMonitor, usePositions } from "./useHeld";
 import s from "./KpiStrip.module.css";
 
@@ -57,8 +59,22 @@ const REGIME: Record<string, { text: string; color: string; bg: string; border: 
   risk_off: { text: "RISK OFF", color: "var(--alert)", bg: "var(--alert-bg)", border: "rgba(199, 125, 255, 0.5)" },
 };
 
+/** Today's account move: live equity vs the prior session close. One
+ *  calculation for every surface that says "today" (this strip's P&L tile and
+ *  the motion layer's P&L aura). */
+export function todayPnl(S: PortfolioSummary | undefined, curve: RiskResp["curve"] | undefined) {
+  if (!S || !curve || curve.length < 2) return null;
+  const last = curve[curve.length - 1];
+  const intraday = S.as_of ? etDay(S.as_of) > last.d : false;
+  const base = intraday ? last : curve[curve.length - 2];
+  if (!base.equity) return null;
+  const pnl = S.equity - base.equity;
+  return { pnl, pct: pnl / base.equity, intraday };
+}
+
 export function KpiStrip({ className = "", style }: { className?: string; style?: CSSProperties }) {
   const now = useNow(30_000);
+  const caps = useCaps();
   const summary = useQuery({ queryKey: ["summary"], queryFn: api.summary, refetchInterval: 15_000 });
   const risk = useQuery({ queryKey: ["risk"], queryFn: term.risk, refetchInterval: 60_000 });
   const perf = useQuery({ queryKey: ["performance"], queryFn: api.performance, refetchInterval: 60_000 });
@@ -144,16 +160,11 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
 
   // today's P&L: live equity vs the prior session close; SPY's move the same session
   const day = useMemo(() => {
-    if (!S || curve.length < 2) return null;
-    const last = curve[curve.length - 1];
-    const intraday = S.as_of ? etDay(S.as_of) > last.d : false;
-    const base = intraday ? last : curve[curve.length - 2];
-    if (!base.equity) return null;
-    const pnl = S.equity - base.equity;
-    const pctV = pnl / base.equity;
-    const spy = intraday ? null : d.spyRets[d.spyRets.length - 1] ?? null;
+    const t = todayPnl(S, curve);
+    if (!t) return null;
+    const spy = t.intraday ? null : d.spyRets[d.spyRets.length - 1] ?? null;
     const rel = brief.data?.rel_spy_1d;
-    return { pnl, pct: pctV, spy, bp: rel != null ? rel * 10_000 : spy == null ? null : (pctV - spy) * 10_000 };
+    return { pnl: t.pnl, pct: t.pct, spy, bp: rel != null ? rel * 10_000 : spy == null ? null : (t.pct - spy) * 10_000 };
   }, [S, curve, d.spyRets, brief.data]);
 
   const pos = useMemo(() => positions.data ?? [], [positions.data]);
@@ -165,7 +176,7 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
   const spyItd = P?.benchmark.spy_return_pct ?? S?.spy_return_pct ?? null;
   const alpha = P?.benchmark.alpha_pct ?? S?.alpha_pct ?? null;
   const cashPct = R?.cash_pct ?? (S && S.equity ? S.cash / S.equity : null);
-  const nPos = R?.positions ?? S?.position_count ?? null;
+  const nPos = R?.slots_used ?? R?.positions ?? S?.position_count ?? null;
   const maxPos = R?.max_positions ?? 25;
   const rz = P?.realized;
   const rg = G ? (REGIME[G.regime_label] ?? { text: String(G.regime_label).replace(/_/g, " ").toUpperCase(), color: "var(--ink-2)", bg: "transparent", border: "var(--line-2)" }) : null;
@@ -206,8 +217,8 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
         }
         loading={summary.isLoading}
         value={
-          <Flash value={S?.equity}>
-            <span>{usd(S?.equity)}</span>
+          <Flash value={S?.equity} glow>
+            <RollingNumber value={S?.equity} format={usd} />
           </Flash>
         }
         sub={
@@ -233,7 +244,7 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
               ) : null
             }
           >
-            <MicroLine lines={[{ data: d.eq, color: eqUp ? "var(--up)" : "var(--down)", fill: true }]} refLine={d.eq[0]} />
+            <MicroLine lines={[{ data: d.eq, color: eqUp ? "var(--up)" : "var(--down)", fill: true }]} refLine={d.eq[0]} live />
           </Band>
         }
       />
@@ -248,8 +259,8 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
         title={day?.spy != null ? `S&P 500 (SPY) ${fmtChg(day.spy)} the same session` : "SPY's move for this session is not in yet"}
         loading={summary.isLoading || risk.isLoading}
         value={
-          <Flash value={day?.pnl}>
-            <span style={{ color: toneVar(day?.pnl) }}>{day ? fmtSignedUSD(day.pnl, 2) : "—"}</span>
+          <Flash value={day?.pnl} glow>
+            <RollingNumber value={day?.pnl} format={(v) => fmtSignedUSD(v, 2)} style={{ color: toneVar(day?.pnl) }} />
           </Flash>
         }
         sub={
@@ -281,7 +292,7 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
         loading={summary.isLoading}
         value={
           <Flash value={unrl}>
-            <span style={{ color: toneVar(unrl) }}>{fmtSignedUSD(unrl, 2)}</span>
+            <RollingNumber value={unrl} format={(v) => fmtSignedUSD(v, 2)} style={{ color: toneVar(unrl) }} />
           </Flash>
         }
         sub={
@@ -326,7 +337,7 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
         loading={risk.isLoading}
         value={
           <Flash value={R?.drawdown}>
-            <span style={{ color: finite(R?.drawdown) && R!.drawdown! < -0.0005 ? "var(--down)" : "var(--ink)" }}>{pct(R?.drawdown, 2)}</span>
+            <RollingNumber value={R?.drawdown} format={(v) => pct(v, 2)} style={{ color: finite(R?.drawdown) && R!.drawdown! < -0.0005 ? "var(--down)" : "var(--ink)" }} />
           </Flash>
         }
         sub={<KV k="Worst" v={pct(R?.max_drawdown, 2)} color={finite(R?.max_drawdown) && R!.max_drawdown! < 0 ? "var(--down)" : undefined} />}
@@ -353,12 +364,12 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
         dim={stale}
         href="/positions"
         label="Capacity"
-        title="Cash share of equity · cash free · next position size at the 5% cap · position slots used of the 25-name cap"
+        title={`Cash share of equity · cash free · next position size at the ${(caps.pos * 100).toFixed(1)}% cap (risk-appetite dial) · position slots used of the 25-name cap`}
         loading={summary.isLoading && risk.isLoading}
         value={
           <Flash value={cashPct}>
             <span>
-              {pct(cashPct)}
+              <RollingNumber value={cashPct} format={(v) => pct(v)} />
               <span className={s.unit}>cash</span>
             </span>
           </Flash>
@@ -367,7 +378,7 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
           <>
             <span className={s.v}>{usdK(S?.cash)}</span>
             <span className={s.opt2}>
-              <KV k="next" v={finite(S?.equity) ? `$${((S!.equity * 0.05) / 1e3).toFixed(1)}K` : "—"} />
+              <KV k="next" v={finite(S?.equity) ? `$${((S!.equity * caps.pos) / 1e3).toFixed(1)}K` : "—"} />
             </span>
           </>
         }
@@ -392,7 +403,7 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
         loading={perf.isLoading && summary.isLoading}
         value={
           <Flash value={botItd}>
-            <span style={{ color: toneVar(botItd) }}>{finite(botItd) ? fmtChg(botItd / 100) : "—"}</span>
+            <RollingNumber value={botItd} format={(v) => fmtChg(v / 100)} style={{ color: toneVar(botItd) }} />
           </Flash>
         }
         sub={<KV k="vs SPY" v={finite(alpha) ? `${signed(alpha)}pp` : "—"} color={toneVar(alpha)} />}
@@ -430,7 +441,7 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
         loading={risk.isLoading}
         value={
           <Flash value={R?.sharpe}>
-            <span>{finite(R?.sharpe) ? fmtNum(R?.sharpe, 2) : "—"}</span>
+            <RollingNumber value={R?.sharpe} format={(v) => fmtNum(v, 2)} />
           </Flash>
         }
         sub={
@@ -453,7 +464,7 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
         loading={risk.isLoading}
         value={
           <Flash value={R?.beta}>
-            <span>{finite(R?.beta) ? fmtNum(R?.beta, 2) : "—"}</span>
+            <RollingNumber value={R?.beta} format={(v) => fmtNum(v, 2)} />
           </Flash>
         }
         sub={<KV k="Correlation" v={finite(R?.corr) ? fmtNum(R?.corr, 2) : "—"} />}
@@ -471,7 +482,7 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
         loading={perf.isLoading}
         value={
           <Flash value={rz?.hit_rate_pct}>
-            <span>{rz ? `${rz.hit_rate_pct.toFixed(1)}%` : "—"}</span>
+            <RollingNumber value={rz?.hit_rate_pct} format={(v) => `${v.toFixed(1)}%`} />
           </Flash>
         }
         sub={<KV k="Profit factor" v={rz?.profit_factor != null ? fmtNum(rz.profit_factor, 2) : "—"} />}
@@ -503,10 +514,10 @@ export function KpiStrip({ className = "", style }: { className?: string; style?
       <Tile
         href="/risk"
         label="Regime"
-        title={G ? `As of ${monDay(etDay(G.as_of ?? ""))} · VIX 5-day change ${signed(G.vix_5d_change)} · breadth ${finite(G.breadth_pct) ? `${G.breadth_pct.toFixed(0)}%` : "—"}` : undefined}
+        title={G ? `As of ${monDay(etDay(G.as_of ?? ""))} · VIX 5-day change ${signed(G.vix_5d_change)} · breadth ${finite(G.breadth_pct) ? `${G.breadth_pct.toFixed(0)}%` : "—"}${finite(G.spy_vs_200d) ? ` · SPY ${fmtChg(G.spy_vs_200d)} vs its 200-day MA` : ""}` : undefined}
         loading={regime.isLoading}
         value={rg ? <span className={s.regimeChip} style={{ color: rg.color, background: rg.bg, borderColor: rg.border }}>{rg.text}</span> : <span>—</span>}
-        sub={<KV k="VIX" v={finite(G?.vix) ? fmtNum(G?.vix, 2) : "—"} />}
+        sub={<KV k={G?.vix_date ? `VIX ${monDay(G.vix_date)}` : "VIX"} v={finite(G?.vix) ? fmtNum(G?.vix, 2) : "—"} />}
         band={
           <Band left={<>VIX, 30 days</>} right={<>┄ 20 stress</>}>
             {vix?.spark?.length ? <MicroLine lines={[{ data: vix.spark, color: "var(--ink-2)" }]} refLine={20} refAlways /> : null}
@@ -614,6 +625,7 @@ function MicroLine({
   refLine,
   refAlways,
   refLabel,
+  live,
 }: {
   lines: { data: (number | null | undefined)[]; color: string; width?: number; fill?: boolean }[];
   refLine?: number | null;
@@ -621,9 +633,12 @@ function MicroLine({
   refAlways?: boolean;
   /** Inline label at the right end of the reference line. */
   refLabel?: string;
+  /** Pulse the end dot (the hero series only). */
+  live?: boolean;
 }) {
   const gid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const all = lines.flatMap((l) => l.data.filter(finite));
+  const svgRef = useReveal<SVGSVGElement>(all.length < 2 ? null : String(all.length));
   if (all.length < 2) return null;
   let lo = Math.min(...all);
   let hi = Math.max(...all);
@@ -646,7 +661,7 @@ function MicroLine({
   const fillLine = lines.find((l) => l.fill);
   return (
     <>
-      <svg width="100%" height={MH} viewBox={`0 0 100 ${MH}`} preserveAspectRatio="none" style={{ display: "block", overflow: "visible" }} aria-hidden="true">
+      <svg ref={svgRef} width="100%" height={MH} viewBox={`0 0 100 ${MH}`} preserveAspectRatio="none" style={{ display: "block", overflow: "visible" }} aria-hidden="true">
         {fillLine && (
           <defs>
             <linearGradient id={`k${gid}`} x1="0" x2="0" y1="0" y2="1">
@@ -681,7 +696,7 @@ function MicroLine({
           );
         })}
       </svg>
-      {lastI >= 0 && <EndDot left={x(lastI)} top={y(primary.data[lastI] as number)} color={primary.color} />}
+      {lastI >= 0 && <EndDot left={x(lastI)} top={y(primary.data[lastI] as number)} color={primary.color} live={live} />}
       {refLabel && hasRef && refLine >= lo && refLine <= hi && (
         <span className={s.refLabel} style={{ top: Math.max(-2, Math.min(MH - 9, y(refLine) - 5)) }}>
           {refLabel}
@@ -691,8 +706,13 @@ function MicroLine({
   );
 }
 
-function EndDot({ left, top, color }: { left: number; top: number; color: string }) {
-  return <span style={{ position: "absolute", left: `calc(${left}% - 1.5px)`, top: top - 1.5, width: 3, height: 3, borderRadius: "50%", background: color }} />;
+function EndDot({ left, top, color, live }: { left: number; top: number; color: string; live?: boolean }) {
+  return (
+    <>
+      <span style={{ position: "absolute", left: `calc(${left}% - 1.5px)`, top: top - 1.5, width: 3, height: 3, borderRadius: "50%", background: color }} />
+      {live && <span className="live-head" style={{ left: `${left}%`, top, color }} aria-hidden="true" />}
+    </>
+  );
 }
 
 /** Signed bars from a zero line (cross-section or a short daily series). */

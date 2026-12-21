@@ -54,13 +54,13 @@ function HeldPill({ pos }: { pos: NonNullable<SecurityResp["position"]> }) {
   const qty = `${fmtNum(pos.qty, pos.qty % 1 ? 2 : 0)} sh`;
   if (pos.midday_cut_distance != null && pos.midday_cut_distance < 0)
     return (
-      <span className="pill alert" title={`Held ${qty} — below the −7%-from-cost line; the 13:00 midday routine sells these`}>
+      <span className="pill alert" title={`Held ${qty} — below the midday from-cost cut; the 13:00 midday routine sells these`}>
         Held · below cut
       </span>
     );
   if (pos.stop_distance != null && pos.stop_distance < 0)
     return (
-      <span className="pill alert" title={`Held ${qty} — below the 10% trailing stop`}>
+      <span className="pill alert" title={`Held ${qty} — below its trailing stop`}>
         Held · below stop
       </span>
     );

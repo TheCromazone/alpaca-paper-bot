@@ -18,7 +18,7 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
-import { term, type HeatCell } from "@/lib/api";
+import { LIVE_POLL_MS, priceStamp, term, type HeatCell } from "@/lib/api";
 import { fmtBig, fmtChg, fmtPx } from "@/lib/format";
 import { Empty, Panel, Seg, Skeleton } from "./ui";
 import { aggFit, fitLabel, groupOf, headerHasAvg, headerText, layout, wordsOf, type Member, type Tile } from "./heatLayout";
@@ -127,19 +127,12 @@ function capAvg(members: Member[], f: (c: HeatCell) => number | null): number | 
 
 // ── component ────────────────────────────────────────────────────────────
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const dayLabel = (d: string | null | undefined) => {
-  if (!d) return "—";
-  const [, m, day] = d.slice(0, 10).split("-");
-  return MONTHS[parseInt(m, 10) - 1] ? `${MONTHS[parseInt(m, 10) - 1]} ${day}` : d;
-};
-
 type TipState = { t: Tile | null; c: HeatCell | null; x: number; y: number; below: boolean };
 const GROUP_TIP_MAX = 16;
 
 export function Heatmap({ className = "", style }: { className?: string; style?: CSSProperties }) {
   const [period, setPeriod] = useState<Period>("1D");
-  const { data, isLoading, isError } = useQuery({ queryKey: ["heatmap"], queryFn: term.heatmap, refetchInterval: 60_000 });
+  const { data, isLoading, isError } = useQuery({ queryKey: ["heatmap"], queryFn: term.heatmap, refetchInterval: LIVE_POLL_MS });
   const f = useCallback((c: HeatCell) => c[FIELD[period]], [period]);
 
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -200,7 +193,7 @@ export function Heatmap({ className = "", style }: { className?: string; style?:
     <Panel
       code="HEAT"
       title="Universe heatmap"
-      sub={data ? `${equities.length} stocks · ${etfs.length} ETFs · close ${dayLabel(data.as_of)}` : undefined}
+      sub={data ? `${equities.length} stocks · ${etfs.length} ETFs · ${priceStamp(data.live_at, data.as_of)}` : undefined}
       className={className}
       style={style}
       flush

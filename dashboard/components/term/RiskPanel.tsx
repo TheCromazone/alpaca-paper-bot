@@ -3,7 +3,7 @@
 /**
  * RISK — guards & analytics over /terminal/risk. Panel variant (Launchpad):
  * risk stat list, sector load vs the 25% cap and the per-position guard
- * table (distance to trailing stop / midday −7% cut, stop type, earnings
+ * table (distance to trailing stop / midday cut, stop type, earnings
  * blackout), most-at-risk first. Page variant (/risk) adds tiles, a wider
  * guard table and position weights. Also exports the /risk charts:
  * `RiskCurve` (return vs SPY + underwater drawdown) and `ReturnDist`.
@@ -16,11 +16,9 @@ import { fmtChg, fmtNum, fmtPx, fmtSignedUSD, tone } from "@/lib/format";
 import { Bar, Chg, Empty, Panel, Seg, Skeleton } from "./ui";
 import { ScrollHost } from "./BotPanel";
 import s from "./RiskPanel.module.css";
+import { useCaps } from "./useCaps";
 
-const MIDDAY_CUT = 0.07;
 const SECTOR_CAP = 0.25;
-const POSITION_CAP = 0.05;
-const BLACKOUT_DAYS = 2;
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-06-12" → "Jun 12" (no timezone shift). */
@@ -80,7 +78,7 @@ const binding = (g: GuardX) => {
 };
 
 /** Config sector keys → display names ("FixedIncome" → "Fixed income"). */
-const SECTOR_NAMES: Record<string, string> = { FixedIncome: "Fixed income", RealEstate: "Real estate", ConsumerStaples: "Consumer staples", ConsumerDiscretionary: "Consumer disc." };
+const SECTOR_NAMES: Record<string, string> = { Core: "SPY core", BroadETF: "Broad ETF", FixedIncome: "Fixed income", RealEstate: "Real estate", ConsumerStaples: "Consumer staples", ConsumerDiscretionary: "Consumer disc." };
 export const sectorName = (k: string) =>
   SECTOR_NAMES[k] ?? k.replace(/([a-z])([A-Z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`);
 
@@ -185,7 +183,7 @@ function CushionAxis({ width = 150 }: { width?: number }) {
 
 function RailKey() {
   return (
-    <span className={s.railKey} title="One bar per row for the binding guard (the higher of the 10% trailing stop and the −7% cut), on a common ±25% axis. Left of 0 = price below the guard (breached).">
+    <span className={s.railKey} title="One bar per row for the binding guard (the higher of the trailing stop and the midday cut), on a common ±25% axis. Left of 0 = price below the guard (breached).">
       <span className={s.key}>
         <svg width={18} height={12} aria-hidden="true">
           <rect x={9} y={1} width={9} height={10} fill="var(--ink-3)" />
@@ -199,6 +197,7 @@ function RailKey() {
 }
 
 function Ern({ g }: { g: RiskGuard }) {
+  const BLACKOUT_DAYS = useCaps().blackout;
   if (g.earnings_in_days == null) return <span style={{ color: "var(--ink-4)" }}>—</span>;
   const days = Math.max(0, Math.ceil(g.earnings_in_days));
   const blackout = days <= BLACKOUT_DAYS;
@@ -206,7 +205,7 @@ function Ern({ g }: { g: RiskGuard }) {
     <span
       className={s.ern}
       data-blackout={blackout || undefined}
-      title={`Earnings ${fmtD(g.earnings_at)}${blackout ? " — inside the 2-day blackout: no new buys" : ""}`}
+      title={`Earnings ${fmtD(g.earnings_at)}${blackout ? ` — inside the ${BLACKOUT_DAYS}-day blackout: no new buys` : ""}`}
       style={{ color: blackout ? undefined : "var(--ink-2)" }}
     >
       {days}d
@@ -220,10 +219,10 @@ type StatDef = { k: string; label: string; short?: string; value: ReactNode; sub
 
 function statDefs(d: RiskResp, x: ReturnType<typeof derive>): StatDef[] {
   return [
-    { k: "vol", label: "Ann. vol", value: pct(d.ann_vol), sub: `SPY ${pct(d.spy_ann_vol)}`, title: "Annualised volatility of daily equity returns" },
+    { k: "vol", label: "Ann. vol", short: "Vol", value: pct(d.ann_vol), sub: `SPY ${pct(d.spy_ann_vol)}`, title: "Annualised volatility of daily equity returns" },
     { k: "sharpe", label: "Sharpe", value: fmtNum(d.sharpe, 2), sub: `ann. ret ${fmtChg(d.ann_return)}` },
     { k: "sortino", label: "Sortino", value: fmtNum(d.sortino, 2), sub: "downside-dev adj." },
-    { k: "up", label: "Up days", value: pct(d.up_days_pct, 1), sub: `${x.up} / ${x.rets.length} sessions` },
+    { k: "up", label: "Up days", short: "Up", value: pct(d.up_days_pct, 1), sub: `${x.up} / ${x.rets.length} sessions` },
     { k: "beta", label: "Beta", value: fmtNum(d.beta, 2), sub: "vs SPY · daily" },
     { k: "corr", label: "Corr", value: fmtNum(d.corr, 2), sub: "ρ to SPY · daily" },
     {
@@ -245,12 +244,16 @@ function statDefs(d: RiskResp, x: ReturnType<typeof derive>): StatDef[] {
     {
       k: "mdd",
       label: "Max DD",
+      short: "MDD",
+      title: "Deepest drawdown from a peak",
       value: <span className={tone(d.max_drawdown)}>{pct(d.max_drawdown)}</span>,
       sub: `trough ${fmtD(x.trough?.d)}`,
     },
     {
       k: "dd",
       label: "Cur. DD",
+      short: "DD",
+      title: "Drawdown from the peak right now",
       value: <span className={d.drawdown && d.drawdown < -0.0005 ? "down" : "flat"}>{pct(d.drawdown)}</span>,
       sub: d.max_drawdown ? `${Math.round(((d.drawdown ?? 0) / d.max_drawdown) * 100)}% of max DD` : "—",
       bar: d.max_drawdown ? { v: Math.min(1, (d.drawdown ?? 0) / d.max_drawdown), c: "var(--down)" } : undefined,
@@ -259,13 +262,14 @@ function statDefs(d: RiskResp, x: ReturnType<typeof derive>): StatDef[] {
       k: "effn",
       label: "Eff. N",
       value: fmtNum(d.effective_n != null && d.effective_n <= d.positions + 0.01 ? d.effective_n : x.effN, 1),
-      sub: `of ${d.positions} held · max ${d.max_positions}`,
+      sub: `of ${d.positions} held · ${d.slots_used ?? d.positions}/${d.max_positions} slots`,
       title: "Eff. N = 1 / Σ w² over invested weights — how many equally-weighted names this book behaves like (10 equal names = 10)",
-      bar: { v: d.positions / d.max_positions, c: "var(--blue)" },
+      bar: { v: (d.slots_used ?? d.positions) / d.max_positions, c: "var(--blue)" },
     },
     {
       k: "top5",
       label: "Top-5 wt",
+      short: "Top5",
       value: pct(d.top5_weight, 1),
       sub: `${pct(x.top5Inv, 1)} of invested`,
       title: "Top-5 wt: share of total equity held in the five largest positions (concentration)",
@@ -313,17 +317,17 @@ function SectorLoad({ d, page }: { d: RiskResp; page: boolean }) {
     <div className={s.sectors} data-page={page || undefined}>
       {d.sector_load.length === 0 && <span className="dim">No positions.</span>}
       {d.sector_load.map((x) => {
-        const c = x.over ? "var(--alert)" : x.weight >= x.cap * 0.8 ? "var(--warn)" : "rgba(59,140,255,0.8)";
+        const c = x.cap == null ? "var(--ink-3)" : x.over ? "var(--alert)" : x.weight >= x.cap * 0.8 ? "var(--warn)" : "rgba(59,140,255,0.8)";
         return (
-          <div key={x.sector} className={s.sector} title={`${sectorName(x.sector)}: ${pct(x.weight)} of equity · cap ${pct(x.cap, 0)}`}>
+          <div key={x.sector} className={s.sector} title={`${sectorName(x.sector)}: ${pct(x.weight)} of equity · ${x.cap == null ? "no sector cap" : `cap ${pct(x.cap, 0)}`}`}>
             <span className={s.sectorName}>{sectorName(x.sector)}</span>
-            <Bar value={x.weight} max={max} cap={x.cap} color={c} width="100%" height={page ? 7 : 5} />
+            <Bar value={x.weight} max={max} cap={x.cap ?? undefined} color={c} width="100%" height={page ? 7 : 5} />
             <span className={s.sectorVal} style={{ color: x.over ? "var(--alert)" : undefined }}>
               {pct(x.weight, 1)}
             </span>
             {page && (
               <span className={s.sectorVal} style={{ color: "var(--ink-3)" }}>
-                {x.over ? "OVER" : `${pct(x.cap - x.weight, 1)}`}
+                {x.cap == null ? "—" : x.over ? "OVER" : pct(x.cap - x.weight, 1)}
               </span>
             )}
           </div>
@@ -334,6 +338,7 @@ function SectorLoad({ d, page }: { d: RiskResp; page: boolean }) {
 }
 
 function Weights({ d }: { d: RiskResp }) {
+  const POSITION_CAP = useCaps().pos;
   const max = Math.max(POSITION_CAP * 1.25, ...d.weights.map((w) => w.weight));
   return (
     <div style={{ padding: "3px 0" }}>
@@ -343,7 +348,7 @@ function Weights({ d }: { d: RiskResp }) {
             {w.ticker}
           </Link>
           <span style={{ color: "var(--ink-3)", fontFamily: "var(--font-plex-cond)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sectorName(w.sector)}</span>
-          <Bar value={w.weight} max={max} cap={POSITION_CAP} color={w.weight > POSITION_CAP ? "var(--warn)" : "rgba(59,140,255,0.8)"} width="100%" height={6} />
+          <Bar value={w.weight} max={max} cap={w.sector === "Core" ? undefined : POSITION_CAP} color={w.sector === "Core" ? "var(--ink-3)" : w.weight > POSITION_CAP ? "var(--warn)" : "rgba(59,140,255,0.8)"} width="100%" height={6} />
           <span>{pct(w.weight, 2)}</span>
           <span style={{ color: "var(--ink-2)" }}>${fmtNum(w.market_value, 0)}</span>
         </div>
@@ -371,7 +376,7 @@ function StopNote({ d }: { d: RiskResp }) {
     return (
       <span
         className="pill alert"
-        title={`No broker stop orders, and the 5-min sync_account job that sells breached synthetic stops is not running${why ? ` (${why})` : ""}. Nothing sells a breach automatically; the −7% cut needs the midday routine.`}
+        title={`No broker stop orders, and the 5-min sync_account job that sells breached synthetic stops is not running${why ? ` (${why})` : ""}. Nothing sells a breach automatically; the midday cut needs the midday routine.`}
       >
         Exit by: none{why ? ` — ${why.split(" · ")[0]}` : ""}
       </span>
@@ -388,10 +393,12 @@ function StopNote({ d }: { d: RiskResp }) {
 const ENF_TEXT = { broker: "broker", synthetic: "sync job", none: "none" } as const;
 
 function GuardTable({ d, page }: { d: RiskResp; page: boolean }) {
+  const BLACKOUT_DAYS = useCaps().blackout;
   const guards = useMemo(() => [...d.guards].sort((a, b) => minDist(a) - minDist(b)), [d.guards]);
   const wt = useMemo(() => new Map(d.weights.map((w) => [w.ticker, w.weight])), [d.weights]);
   const railW = page ? 200 : 160;
   const showEnf = uniformEnf(d) == null;
+  const { cut } = useCaps();
   if (!guards.length) return <Empty>No open positions — nothing to guard.</Empty>;
   return (
     <table className={`tbl ${s.guards}`}>
@@ -401,20 +408,20 @@ function GuardTable({ d, page }: { d: RiskResp; page: boolean }) {
           {page && <th>Last</th>}
           {page && <th>Avg cost</th>}
           <th>P&amp;L</th>
-          <th title="Binding guard (S = 10% trailing stop, C = −7% cut) on one common ±25% axis" style={{ paddingTop: 2, paddingBottom: 1 }}>
+          <th title="Binding guard (S = trailing stop, C = midday cut) on one common ±25% axis" style={{ paddingTop: 2, paddingBottom: 1 }}>
             <CushionAxis width={railW} />
           </th>
           {page && <th>Stop px</th>}
           <th title="Distance from price down to the trailing stop">→ Stop</th>
           {page && <th>Cut px</th>}
-          <th title="Distance from price down to the midday −7% from-cost cut">→ Cut</th>
+          <th title="Distance from price down to the midday from-cost cut (dial-scaled)">→ Cut</th>
           {page && <th>Trail</th>}
           {showEnf && (
             <th title="Who executes the trailing stop on a breach: broker = live Alpaca order · sync job = 5-min synthetic-stop sweep · none = nothing will (manual action needed)">
               Exit by
             </th>
           )}
-          <th title="Days to next earnings report (≤2 = blackout)">Ern</th>
+          <th title={`Days to next earnings report (≤${BLACKOUT_DAYS} = blackout)`}>Ern</th>
           <th title="Weight of equity">Wt</th>
         </tr>
       </thead>
@@ -441,7 +448,7 @@ function GuardTable({ d, page }: { d: RiskResp; page: boolean }) {
               {page && <td style={{ color: "var(--ink-3)" }}>{fmtPx(g.stop_price)}</td>}
               <DistCell d={g.stop_distance} title={`Trailing stop ${fmtPx(g.stop_price)} (${pct(g.trail_pct, 0)} trail)`} />
               {page && <td style={{ color: "var(--ink-3)" }}>{fmtPx(g.cut_price)}</td>}
-              <DistCell d={g.cut_distance} title={`Midday cut ${fmtPx(g.cut_price)} (cost −${MIDDAY_CUT * 100}%)`} />
+              <DistCell d={g.cut_distance} title={`Midday cut ${fmtPx(g.cut_price)} (cost −${Math.round(cut * 100)}%)`} />
               {page && <td style={{ color: "var(--ink-3)" }}>{pct(g.trail_pct, 0)}</td>}
               {showEnf && (
                 <td
@@ -483,7 +490,9 @@ export function RiskPanel({
   variant?: "panel" | "page";
 }) {
   const page = variant === "page";
+  const caps = useCaps();
   const { data, isLoading, isError } = useRisk();
+  const BLACKOUT_DAYS = useCaps().blackout;
   const x = useMemo(() => (data ? derive(data) : null), [data]);
   const defs = data && x ? statDefs(data, x) : null;
   // Badges count ROWS by their binding guard: breached = through it; within
@@ -499,7 +508,7 @@ export function RiskPanel({
       title={page ? "Guards & analytics" : "Guards"}
       sub={
         data
-          ? `${data.positions}/${data.max_positions} pos · cash ${pct(data.cash_pct, 1)} · stats over ${data.observations} sessions since ${fmtD(data.curve[0]?.d)}`
+          ? `${data.slots_used ?? data.positions}/${data.max_positions} slots · cash ${pct(data.cash_pct, 1)} · stats over ${data.observations} sessions since ${fmtD(data.curve[0]?.d)}`
           : undefined
       }
       className={className}
@@ -510,7 +519,7 @@ export function RiskPanel({
         data ? (
           <>
             {breaches > 0 && (
-              <span className="pill alert" title="Positions trading below their binding guard (the higher of the trailing stop and the −7% cut)">
+              <span className="pill alert" title="Positions trading below their binding guard (the higher of the trailing stop and the midday cut)">
                 {breaches} breached
               </span>
             )}
@@ -561,7 +570,7 @@ export function RiskPanel({
                 <span className={s.secMeta}>
                   <span className={s.key}>
                     <span className={s.keySw} style={{ background: "var(--warn)" }} />
-                    entry cap {pct(POSITION_CAP, 0)}
+                    entry cap {pct(caps.pos, 1)}
                   </span>
                   {pct(x?.inv, 1)} invested
                 </span>

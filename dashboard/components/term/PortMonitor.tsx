@@ -3,7 +3,7 @@
 /**
  * PORT — the holdings monitor. One dense row per position (Bloomberg security
  * monitor idiom): 30-session spark, last, 1D, avg cost, weight, unrealized,
- * the GUARD that binds (S = 10% trailing stop, C = −7% cut from cost —
+ * the GUARD that binds (S = trailing stop, C = midday cut from cost, both dial-scaled —
  * whichever is higher fires first) and the distance to it. Sortable; rows
  * open the security; hover shows the entry thesis.
  *
@@ -15,11 +15,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api, term, type QuoteRow, type RiskGuard, type RiskResp } from "@/lib/api";
+import { api, positionDayPnl, term, type QuoteRow, type RiskGuard, type RiskResp } from "@/lib/api";
 import { fmtChg, fmtNum, fmtPx, fmtSignedUSD, tone } from "@/lib/format";
 import { Empty, Panel, Skeleton, useNow } from "./ui";
 import { DataAge } from "./DataAge";
-import { useHeldMonitor, usePositions } from "./useHeld";
+import { etDay, useHeldMonitor, usePositions } from "./useHeld";
+import { useCaps } from "./useCaps";
 import s from "./PortMonitor.module.css";
 
 const MINUS = "−";
@@ -89,7 +90,7 @@ type Row = {
   sev: Severity;
   /** 0 ok · 1 near · 2 breached — for sorting the Status column. */
   sevRank: number;
-  /** Today's $ change on the position: qty × (last − previous close). */
+  /** Today's $ change on the position (lib/api.ts positionDayPnl). */
   day: number | null;
   broker: boolean;
   /** Who would actually close this position at its guard. */
@@ -125,7 +126,7 @@ const COLS: { k: Key | "spark"; label: string; title: string; w?: number }[] = [
   { k: "spark", label: "30D", title: "Last 30 sessions, colored by the 30-day direction", w: 50 },
   { k: "last", label: "Last", title: "Last price" },
   { k: "chg1d", label: "1D", title: "1-day change, %" },
-  { k: "day", label: "Day $", title: "Today's P&L on the position: qty × (last − previous close)" },
+  { k: "day", label: "Day $", title: "Today's P&L on the position: overnight shares vs the previous close, shares bought today vs their fill" },
   { k: "qty", label: "Qty", title: "Shares held" },
   { k: "avg", label: "Avg cost", title: "Average cost per share" },
   { k: "mv", label: "Mkt val", title: "Market value ($)" },
@@ -135,7 +136,7 @@ const COLS: { k: Key | "spark"; label: string; title: string; w?: number }[] = [
   {
     k: "guardPx",
     label: "Guard lvl",
-    title: "Level the bot watches — S = 10% trailing stop off the peak, C = −7% cut from cost; whichever is higher binds. See ORDER for what would actually sell.",
+    title: "Level the bot watches — S = trailing stop off the peak, C = midday cut from cost (both scale with the risk-appetite dial); whichever is higher binds. See ORDER for what would actually sell.",
   },
   { k: "guard", label: "Dist", title: "Distance from price to the binding guard" },
   { k: "status", label: "Status", title: "BREACHED = price at/below the binding guard · NEAR = within 2% of it. Default order: breached, near, then by weight." },
@@ -150,6 +151,8 @@ const COLS: { k: Key | "spark"; label: string; title: string; w?: number }[] = [
 export function PortMonitor({ className = "", style }: { className?: string; style?: CSSProperties }) {
   const router = useRouter();
   const now = useNow(60_000);
+  const caps = useCaps();
+  const cutLbl = `−${Math.round(caps.cut * 100)}%`;
   const positions = usePositions();
   const monitor = useHeldMonitor(positions.data);
   const summary = useQuery({ queryKey: ["summary"], queryFn: api.summary, refetchInterval: 15_000 });
@@ -176,6 +179,10 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
       const q = quotes.get(p.ticker);
       const g = guards.get(p.ticker);
       const last = p.market_price || q?.last || 0;
+      // 1D on the BRIEF's basis: the live mark vs the prior close. The monitor's
+      // bars only gain today's close at 16:30 ET, so until then its newest bar
+      // IS the prior close and its own chg_1d is the session before.
+      const base = q && finite(q.last) && last ? (now && q.as_of < etDay(new Date(now).toISOString()) ? q.last : q.prev) : null;
       const stopPx = g?.stop_price ?? p.stop_price;
       const cutPx = g?.cut_price ?? p.avg_cost * 0.93;
       // the API's binding guard is the single source (BRIEF shows the same numbers)
@@ -188,14 +195,14 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
       if (order === "none") {
         if (prot?.scheduler_alive === false) why.push("the scheduler is down");
         if (prot?.dry_run) why.push("dry-run mode is on, so orders are only simulated");
-        if (kind === "C" && botRoutines === false) why.push("LLM routines are off and the −7% cut is sold by the midday routine");
+        if (kind === "C" && botRoutines === false) why.push(`LLM routines are off and the ${cutLbl} cut is sold by the midday routine`);
       }
       const orderWhy =
         order === "broker"
           ? "A live stop order is working at Alpaca"
           : order === "synthetic"
             ? kind === "C"
-              ? "No broker order — the midday routine sells at the −7% cut"
+              ? `No broker order — the midday routine sells at the ${cutLbl} cut`
               : "No broker order — the 5-minute account sync sells once the trailing stop is breached"
             : `Nothing will sell this automatically${why.length ? `: ${why.join("; ")}` : ""}.${sev === "breached" ? " Sell it by hand." : ""}`;
       return {
@@ -205,8 +212,8 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
         qty: p.qty,
         avg: p.avg_cost,
         last,
-        chg1d: q?.chg_1d ?? null,
-        day: q && finite(q.last) && finite(q.prev) ? p.qty * (q.last - q.prev) : null,
+        chg1d: finite(base) && base > 0 ? last / base - 1 : (q?.chg_1d ?? null),
+        day: finite(base) ? positionDayPnl(p.qty, last, base, p.bought_today) : null,
         mv: p.market_value,
         w: equity ? p.market_value / equity : null,
         pnl: p.unrealized_pnl,
@@ -233,7 +240,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
         earnIn: g?.earnings_in_days ?? null,
       };
     });
-  }, [positions.data, monitor.data, risk.data, equity, now, botActive, botRoutines, prot]);
+  }, [positions.data, monitor.data, risk.data, equity, now, botActive, botRoutines, prot, cutLbl]);
 
   const sorted = useMemo(() => {
     const { k, dir } = sort;
@@ -283,7 +290,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
   const sectors = useMemo(() => {
     const load = risk.data?.sector_load;
     if (load?.length) return [...load].sort((a, b) => b.weight - a.weight);
-    return (summary.data?.sector_breakdown ?? []).map((x) => ({ sector: x.sector, weight: x.weight, cap: 0.25, over: x.weight > 0.25 }));
+    return (summary.data?.sector_breakdown ?? []).map((x) => ({ sector: x.sector, weight: x.weight, cap: null, over: false })); // until /risk says which is the core
   }, [risk.data, summary.data]);
 
   const n = rows.length;
@@ -333,7 +340,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
   let body: ReactNode;
   if (positions.isLoading) body = <Skeleton rows={10} height={16} />;
   else if (positions.isError && !positions.data) body = <Empty>Positions unavailable — the API could not reach Alpaca or the local snapshot.</Empty>;
-  else if (!n) body = <Empty>The book is flat. New positions only open in the 09:30 ET execute routine (max 2 a day, 5% each).</Empty>;
+  else if (!n) body = <Empty>The book is flat. New positions only open in the 09:30 ET execute routine (max {caps.names} a day, {(caps.pos * 100).toFixed(1)}% each).</Empty>;
   else
     body = (
       <div className={s.wrap} ref={panelRef}>
@@ -349,7 +356,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
           <Stat label="Buying power" title="Buying power, including margin">
             {usdK(summary.data?.buying_power)}
           </Stat>
-          <Stat label="Day P&L" title="Today's P&L on the held book (Σ qty × (last − previous close)), % of equity at the prior close">
+          <Stat label="Day P&L" title="Today's P&L on the held book (overnight shares vs the previous close, shares bought today vs their fill), % of equity at the prior close">
             <span style={{ color: toneVar(tot.day) }}>{tot.day == null ? "—" : fmtSignedUSD(tot.day, 0)}</span>
             <span className={s.statSub} style={{ color: toneVar(tot.day) }}>
               {dayPctEq != null ? fmtChg(dayPctEq) : ""}
@@ -402,8 +409,8 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
                       {r.t}
                       {finite(r.earnIn) && r.earnIn >= -0.5 && r.earnIn <= 7 && (
                         <span
-                          className={r.earnIn <= 2 ? `pill warn ${s.chip}` : s.evt}
-                          title={`Earnings in ${r.earnIn < 1 ? "under a day" : `${Math.round(r.earnIn)} days`}${r.earnIn <= 2 ? " — inside the 2-day earnings blackout" : ""}`}
+                          className={r.earnIn <= caps.blackout ? `pill warn ${s.chip}` : s.evt}
+                          title={`Earnings in ${r.earnIn < 1 ? "under a day" : `${Math.round(r.earnIn)} days`}${r.earnIn <= caps.blackout ? ` — inside the ${caps.blackout}-day earnings blackout` : ""}`}
                         >
                           E{Math.max(0, Math.round(r.earnIn))}
                         </span>
@@ -440,10 +447,10 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
                   <td
                     className={GRP.guardPx}
                     style={{ color: "var(--ink-2)" }}
-                    title={`${r.guardKind === "S" ? `S — ${Math.round(r.trail * 100)}% trailing stop` : "C — −7% cut from cost"} binds at ${fmtPx(r.guardPx)}. Avg cost ${fmtPx(r.avg)} · trail stop ${fmtPx(r.stopPx)} (${fmtChg(r.stopDist, 1)}) · cut ${fmtPx(r.cutPx)} (${fmtChg(r.cutDist, 1)})`}
+                    title={`${r.guardKind === "S" ? `S — ${Math.round(r.trail * 100)}% trailing stop` : `C — ${cutLbl} cut from cost`} binds at ${fmtPx(r.guardPx)}. Avg cost ${fmtPx(r.avg)} · trail stop ${fmtPx(r.stopPx)} (${fmtChg(r.stopDist, 1)}) · cut ${fmtPx(r.cutPx)} (${fmtChg(r.cutDist, 1)})`}
                   >
                     {fmtPx(r.guardPx)}
-                    <span className={s.gk} title={`${r.guardKind === "S" ? "Trailing-stop level" : "−7% cut level"} the bot watches — not an order; see ORDER for what would sell`}>
+                    <span className={s.gk} title={`${r.guardKind === "S" ? "Trailing-stop level" : `${cutLbl} cut level`} the bot watches — not an order; see ORDER for what would sell`}>
                       {r.guardKind}
                     </span>
                   </td>
@@ -534,7 +541,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
               <span className={s.gk} style={{ marginLeft: 0, marginRight: 4 }}>
                 C
               </span>
-              <b>−7% cut</b>
+              <b>{cutLbl} cut</b>
             </span>
             <span>
               <span className={s.evt} style={{ marginRight: 4 }}>
@@ -548,7 +555,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
           </div>
         )}
         {fit.sectors && sectors.length > 0 && (
-          <div className={s.sectors} title={`Sector weight of equity; bars fill toward the ${Math.round((sectors[0]?.cap ?? 0.25) * 100)}% sector cap`}>
+          <div className={s.sectors} title={`Sector weight of equity; bars fill toward the ${Math.round((sectors.find((x) => x.cap)?.cap ?? 0.25) * 100)}% sector cap`}>
             <span className="label" style={{ fontSize: 9 }}>
               Sector load
             </span>
@@ -559,7 +566,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
                   {(x.weight * 100).toFixed(1)}
                 </span>
                 <span className={s.sectorBar}>
-                  <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(1, x.weight / x.cap) * 100}%`, background: x.over ? "var(--warn)" : "var(--ink-3)" }} />
+                  <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(1, x.weight / (x.cap ?? 1)) * 100}%`, background: x.over ? "var(--warn)" : "var(--ink-3)" }} />
                 </span>
               </span>
             ))}
@@ -573,7 +580,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
     <Panel
       code="PORT"
       title="Portfolio monitor"
-      sub={n ? `${n} / ${risk.data?.max_positions ?? 25} positions · ${sort.k === "status" ? "needs attention first" : `by ${COLS.find((c) => c.k === sort.k)?.label.toLowerCase() ?? sort.k}`}` : undefined}
+      sub={n ? `${n} positions · ${risk.data?.slots_used ?? n}/${risk.data?.max_positions ?? 25} slots · ${sort.k === "status" ? "needs attention first" : `by ${COLS.find((c) => c.k === sort.k)?.label.toLowerCase() ?? sort.k}`}` : undefined}
       className={className}
       style={style}
       flush
@@ -642,6 +649,7 @@ function spark30(data: (number | null)[]): number | null {
 // ── thesis tooltip ───────────────────────────────────────────────────────
 
 function ThesisTip({ row: r, rect, panel }: { row: Row; rect: DOMRect; panel: DOMRect }) {
+  const cutLbl = `−${Math.round(useCaps().cut * 100)}%`;
   const W = 372;
   const estH = 270;
   const vh = typeof window !== "undefined" ? window.innerHeight : 900;
@@ -686,7 +694,7 @@ function ThesisTip({ row: r, rect, panel }: { row: Row; rect: DOMRect; panel: DO
         {cell("Value · weight", `$${fmtNum(r.mv, 0)} · ${r.w != null ? (r.w * 100).toFixed(1) : "—"}%`)}
         {cell("Unrealized", `${fmtSignedUSD(r.pnl, 0)} ${fmtChg(r.pnlPct, 1)}`, toneVar(r.pnl))}
         {cell(`S · trail stop ${Math.round(r.trail * 100)}%${r.guardKind === "S" ? " ◆" : ""}`, `${fmtPx(r.stopPx)} ${fmtChg(r.stopDist, 1)}`, sevC(r.stopDist))}
-        {cell(`C · −7% cut${r.guardKind === "C" ? " ◆" : ""}`, `${fmtPx(r.cutPx)} ${fmtChg(r.cutDist, 1)}`, sevC(r.cutDist))}
+        {cell(`C · ${cutLbl} cut${r.guardKind === "C" ? " ◆" : ""}`, `${fmtPx(r.cutPx)} ${fmtChg(r.cutDist, 1)}`, sevC(r.cutDist))}
         {cell(
           "Opened · earnings",
           <>

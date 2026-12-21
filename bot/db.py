@@ -12,6 +12,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -55,6 +56,9 @@ def _sqlite_wal(dbapi_conn, _record) -> None:
     try:
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA journal_mode=WAL")
+        # A checkpoint reuses the -wal file but never shrinks it, so one long
+        # read left it at 232 MB (bigger than the DB) for good. Truncate back.
+        cur.execute(f"PRAGMA journal_size_limit={64 * 1024 * 1024}")
         cur.close()
     except Exception as exc:  # pragma: no cover — depends on concurrent access
         logger.warning("could not enable SQLite WAL mode: {}", exc)
@@ -132,6 +136,9 @@ class Trade(Base):
     status = Column(String(16), default="submitted")  # submitted|filled|rejected|dry_run
     alpaca_order_id = Column(String(64))
     dry_run = Column(Boolean, default=True, nullable=False)
+    # Which "virtual sub-account" placed it: llm | loop | desk | synthetic |
+    # quant | mcp. NULL on rows from before sleeves existed (read as llm).
+    sleeve = Column(String(24))
 
     decisions = relationship("Decision", back_populates="trade")
 
@@ -170,9 +177,42 @@ class Position(Base):
     trail_pct = Column(Float)
 
 
+class BotSetting(Base):
+    """Tiny key-value store for user-steerable knobs (e.g. risk_appetite).
+
+    Written by the dashboard via the API, read fresh by the tool layer on
+    every order — so a dial change applies to the very next trade without a
+    bot restart.
+    """
+    __tablename__ = "bot_settings"
+    key = Column(String(64), primary_key=True)
+    value = Column(Text, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
+
+
+def get_setting(key: str, default: str | None = None) -> str | None:
+    with SessionLocal() as s:
+        row = s.get(BotSetting, key)
+        return row.value if row else default
+
+
+def set_setting(key: str, value: str) -> None:
+    with SessionLocal.begin() as s:
+        row = s.get(BotSetting, key)
+        if row is None:
+            s.add(BotSetting(key=key, value=value, updated_at=_utcnow()))
+        else:
+            row.value = value
+            row.updated_at = _utcnow()
+
+
 class JobRun(Base):
     """Records each scheduled job run for observability."""
     __tablename__ = "job_runs"
+    # Every status poll asks for "newest run" and "newest run of job X"; at
+    # 97k rows each was a full scan plus a sort.
+    __table_args__ = (Index("ix_job_runs_started_at", "started_at"),
+                      Index("ix_job_runs_name_started", "job_name", "started_at"))
     id = Column(Integer, primary_key=True)
     job_name = Column(String(64), index=True, nullable=False)
     started_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
@@ -263,6 +303,79 @@ class LLMRun(Base):
     tool_trace = Column(JSON, default=list)   # [{name, args_summary, ok, ms}]
     summary = Column(Text, default="")        # final assistant text, truncated
     error = Column(Text)
+    # Replayable step log: [{i, turn, at, kind: text|tool, name, args, ok,
+    # ms, result|error|text}] with large fields truncated. Backs routine
+    # replay; tool_trace stays the compact summary the panels already read.
+    transcript = Column(JSON)
+
+
+class AgentEvent(Base):
+    """The one activity ledger. Every agent-visible happening — a proposal,
+    an order, a "checked, not met" non-action, an alert or Loop firing,
+    PAUSE, a routine start/end — is one row. The activity feed, browser
+    notifications, sound cues and the dashboard's motion layer all read this
+    table, so no surface derives its own event list."""
+    __tablename__ = "agent_events"
+    id = Column(Integer, primary_key=True)
+    at = Column(DateTime(timezone=True), default=_utcnow, index=True, nullable=False)
+    # proposal | approved | declined | expired | order | checked | alert |
+    # loop | pause | resume | mode | run_start | run_end | drift | brief | error
+    kind = Column(String(16), index=True, nullable=False)
+    # execute | midday | ... | desk | user | loop:<id> | alert:<id> | sync | mcp | system
+    source = Column(String(32), nullable=False)
+    severity = Column(Integer, default=0, nullable=False)  # 0 info 1 watch 2 act 3 breach
+    symbol = Column(String(16), index=True)
+    title = Column(Text, nullable=False)
+    detail = Column(Text)
+    payload = Column(JSON, default=dict)
+    ref = Column(String(64))  # proposal / trade / run / rule id the event is about
+
+
+class Proposal(Base):
+    """An order the agent wants to place but that waits for approval
+    (routine in APPROVE mode, an APPROVE Loop, or an MCP client). Approval
+    re-runs the full tools.py handler against a fresh snapshot, so nothing
+    here is trusted — it is a parked tool call."""
+    __tablename__ = "proposals"
+    id = Column(Integer, primary_key=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, index=True, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    decided_at = Column(DateTime(timezone=True))
+    source = Column(String(32), nullable=False)
+    side = Column(String(4), nullable=False)
+    symbol = Column(String(16), index=True, nullable=False)
+    args = Column(JSON, nullable=False)      # the original tool arguments
+    thesis = Column(Text)
+    review = Column(JSON, default=dict)      # review_* output at queue time
+    # pending | executed | declined | expired | failed
+    status = Column(String(12), default="pending", index=True, nullable=False)
+    result = Column(JSON)
+    error = Column(Text)
+
+
+class Rule(Base):
+    """A standing instruction: an alert (notify), a Loop (order, AUTO or
+    APPROVE) or a brief (fire a research routine). ``condition`` and
+    ``action`` are the fixed JSON the user signed off on — the evaluator
+    never re-interprets ``source_text``."""
+    __tablename__ = "rules"
+    id = Column(Integer, primary_key=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    kind = Column(String(8), nullable=False)          # alert | loop | brief
+    name = Column(String(80), nullable=False)
+    source_text = Column(Text)
+    condition = Column(JSON, nullable=False)
+    action = Column(JSON)
+    mode = Column(String(8), default="approve", nullable=False)   # auto | approve
+    status = Column(String(8), default="active", index=True, nullable=False)  # active|paused|done|deleted
+    severity = Column(Integer, default=1, nullable=False)
+    cooldown_min = Column(Integer, default=60, nullable=False)
+    once = Column(Boolean, default=False, nullable=False)
+    last_checked_at = Column(DateTime(timezone=True))
+    last_fired_at = Column(DateTime(timezone=True))
+    fire_count = Column(Integer, default=0, nullable=False)
+    last_state = Column(JSON)  # last evaluation snapshot, for "checked, not met"
 
 
 class MarketRegime(Base):
@@ -334,6 +447,7 @@ def _migrate_sqlite() -> None:
     only exists for in-place additions to already-populated tables.
     """
     from sqlalchemy import inspect
+    from sqlalchemy.schema import CreateIndex
     insp = inspect(engine)
     tables = set(insp.get_table_names())
 
@@ -345,6 +459,8 @@ def _migrate_sqlite() -> None:
         ],
         "price_history": [("open", "FLOAT"), ("high", "FLOAT"), ("low", "FLOAT"), ("volume", "FLOAT")],
         "positions": [("stop_order_id", "VARCHAR(64)"), ("trail_pct", "FLOAT")],
+        "trades": [("sleeve", "VARCHAR(24)")],
+        "llm_runs": [("transcript", "JSON")],
     }
     for table, cols in additions.items():
         if table not in tables:
@@ -353,6 +469,12 @@ def _migrate_sqlite() -> None:
         for col, typ in cols:
             if col not in existing:
                 _add_column(table, col, typ)
+    # create_all skips existing tables, their new indexes included.
+    # IF NOT EXISTS: the bot and the API run this side by side at boot.
+    if "job_runs" in tables:
+        with engine.begin() as conn:
+            for ix in JobRun.__table__.indexes:
+                conn.execute(CreateIndex(ix, if_not_exists=True))
 
 
 def init_db() -> None:

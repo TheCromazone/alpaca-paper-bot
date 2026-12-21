@@ -121,7 +121,7 @@ def main() -> None:
         print(f"{r[0]:<28}{r[1]:<14}{r[2]:>4}")
 
     print("\n=== Decision thesis length distribution (14d) ===")
-    ds = s.execute(select(Decision).where(Decision.created_at >= cutoff)).scalars().all()
+    ds = s.execute(select(Decision).where(Decision.at >= cutoff)).scalars().all()
     buckets: Counter = Counter()
     for d in ds:
         L = len(d.reason or "")
@@ -140,23 +140,23 @@ def main() -> None:
 
     print("\n=== Equity vs SPY since inception ===")
     snaps = s.execute(
-        select(PortfolioSnapshot).order_by(asc(PortfolioSnapshot.captured_at))
+        select(PortfolioSnapshot).order_by(asc(PortfolioSnapshot.at))
     ).scalars().all()
     print(f"snapshots = {len(snaps)}")
     if snaps:
         f0, fl = snaps[0], snaps[-1]
-        print(f"first {f0.captured_at} eq={f0.equity:.2f}")
-        print(f"last  {fl.captured_at} eq={fl.equity:.2f}")
+        print(f"first {f0.at} eq={f0.equity:.2f}")
+        print(f"last  {fl.at} eq={fl.equity:.2f}")
         if f0.equity:
             print(f"bot_return = {(fl.equity / f0.equity - 1) * 100:+.2f}%")
     spy = s.execute(
         select(PriceHistory)
-        .where(PriceHistory.symbol == "SPY")
-        .order_by(asc(PriceHistory.captured_at))
+        .where(PriceHistory.ticker == "SPY")
+        .order_by(asc(PriceHistory.trade_date))
     ).scalars().all()
     if len(spy) >= 2:
-        print(f"SPY first {spy[0].captured_at} close={spy[0].close:.2f}")
-        print(f"SPY last  {spy[-1].captured_at} close={spy[-1].close:.2f}")
+        print(f"SPY first {spy[0].trade_date} close={spy[0].close:.2f}")
+        print(f"SPY last  {spy[-1].trade_date} close={spy[-1].close:.2f}")
         print(f"SPY return = {(spy[-1].close / spy[0].close - 1) * 100:+.2f}%")
 
     print("\n=== Codex era (May 20+) LLMRun ledger ===")

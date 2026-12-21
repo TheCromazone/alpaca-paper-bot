@@ -7,6 +7,7 @@ import { api, term, type PositionRow, type RiskResp } from "@/lib/api";
 import { fmtChg, fmtDay, fmtSignedUSD, tone } from "@/lib/format";
 import { thesisParts } from "@/lib/thesis";
 import { Empty, Panel, Skeleton, useNow } from "./ui";
+import { useCaps } from "./useCaps";
 
 /**
  * WHY — one card per holding with the bot's entry thesis broken into its
@@ -15,6 +16,7 @@ import { Empty, Panel, Skeleton, useNow } from "./ui";
  */
 export function ThesisBoard({ className = "", style }: { className?: string; style?: React.CSSProperties }) {
   const now = useNow(60_000);
+  const blackoutDays = useCaps().blackout;
   const { data: positions, isLoading } = useQuery<PositionRow[]>({ queryKey: ["positions"], queryFn: api.positions });
   const { data: risk } = useQuery<RiskResp>({ queryKey: ["risk"], queryFn: term.risk, refetchInterval: 60_000 });
   const guards = useMemo(() => new Map((risk?.guards ?? []).map((g) => [g.ticker, g])), [risk]);
@@ -65,9 +67,9 @@ export function ThesisBoard({ className = "", style }: { className?: string; sty
                   {g?.stop_distance != null && (
                     <span className={`pill ${g.stop_distance < 0.03 ? "warn" : ""}`}>stop {fmtChg(-g.stop_distance, 1)}</span>
                   )}
-                  {g?.cut_distance != null && <span className={`pill ${nearStop ? "down" : ""}`}>−7% cut {fmtChg(-g.cut_distance, 1)}</span>}
+                  {g?.cut_distance != null && <span className={`pill ${nearStop ? "down" : ""}`}>cut {fmtChg(-g.cut_distance, 1)}</span>}
                   {g?.earnings_in_days != null && (
-                    <span className={`pill ${g.earnings_in_days <= 2 ? "warn" : ""}`}>earnings {Math.max(0, Math.round(g.earnings_in_days))}d</span>
+                    <span className={`pill ${g.earnings_in_days <= blackoutDays ? "warn" : ""}`}>earnings {Math.max(0, Math.round(g.earnings_in_days))}d</span>
                   )}
                   <span className="pill">{g?.broker_stop ? "broker stop" : "synthetic stop"}</span>
                 </div>

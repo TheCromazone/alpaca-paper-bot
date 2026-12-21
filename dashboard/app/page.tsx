@@ -14,6 +14,10 @@ import { RiskPanel } from "@/components/term/RiskPanel";
 import { WirePanel } from "@/components/term/WirePanel";
 import { BlotterPanel } from "@/components/term/BlotterPanel";
 import { ManualTradePanel } from "@/components/ManualTradePanel";
+import { AppetiteDial } from "@/components/AppetiteDial";
+import { QueuePanel } from "@/components/agent/Queue";
+import { ActivityPanel } from "@/components/agent/Activity";
+import { DigestPanel } from "@/components/intel/DigestPanel";
 
 /**
  * LP — the Launchpad. One screen that reads as a full terminal at 1440×900:
@@ -46,6 +50,15 @@ export default function Launchpad() {
         <Brief className="span-3" style={{ height: ROW3 }} />
       </div>
 
+      {/* First thing below the fold — the agent desk: the Cortex-style
+          digest, approvals waiting, and what the agent did (and didn't).
+          Full screens: INTL (Alt+9), AGNT (Alt+8). */}
+      <div className="lp">
+        <DigestPanel compact className="span-3" style={{ height: 340 }} />
+        <QueuePanel compact className="span-5" style={{ height: 340 }} />
+        <ActivityPanel compact className="span-4" style={{ height: 340 }} />
+      </div>
+
       <div className="lp">
         <NewsPanel className="span-5" style={{ height: 360 }} />
         <FlowPanel className="span-4" style={{ height: 360 }} />
@@ -57,7 +70,9 @@ export default function Launchpad() {
         <RiskPanel className="span-5" style={{ minHeight: 420 }} />
         {/* The ticket sits beside the guards it acts on; the bot's console
             takes the edge so a stopped bot never owns the middle. */}
-        <div className="span-3" style={{ minWidth: 0 }}>
+        <div className="span-3" style={{ minWidth: 0, display: "grid", gap: "var(--gap)", alignContent: "start" }}>
+          {/* The dial scales the caps every guard here is drawn from. */}
+          <AppetiteDial />
           <ManualTradePanel />
         </div>
         <BotPanel className="span-4" style={{ minHeight: 420 }} />
@@ -67,6 +82,7 @@ export default function Launchpad() {
         <WirePanel className="span-5" style={{ height: 380 }} />
         <BlotterPanel className="span-7" style={{ height: 380 }} />
       </div>
+
     </div>
   );
 }

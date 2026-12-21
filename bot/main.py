@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import signal
 import sys
-from datetime import datetime, timezone, timedelta
+import threading
+import time
+from datetime import datetime, time as dtime, timezone, timedelta
+from zoneinfo import ZoneInfo
 
 import pandas_market_calendars as mcal
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -11,11 +14,15 @@ from apscheduler.triggers.cron import CronTrigger
 from loguru import logger
 from sqlalchemy import select as sa_select
 
+from bot import core, events
 from bot.alpaca_client import AlpacaClient, cancel_and_wait, remaining_qty
 from bot.config import (
     FIXED_INCOME_UNIVERSE,
     EQUITY_UNIVERSE,
     FULL_UNIVERSE,
+    LLM_ROUTINE_RETRY_DELAYS_SECONDS,
+    LLM_ROUTINE_TRANSIENT_RETRIES,
+    LLM_FALLBACK_PROVIDER,
     LLM_TRAILING_STOP_PCT,
     MONITOR_EXTRA,
     ROOT,
@@ -24,6 +31,7 @@ from bot.config import (
 from bot.db import (
     Decision,
     JobRun,
+    LLMRun,
     Position,
     PortfolioSnapshot,
     PriceHistory,
@@ -86,6 +94,7 @@ _JOB_RUN_NAMES: dict[str, tuple[str, ...]] = {
     "senate": ("senate_daily",),
     "regime": ("regime_daily",),
     "macro": ("macro_daily",),
+    "drift_audit": ("drift_audit",),
     "profiles": ("profiles_weekly",),
     "earnings": ("earnings_daily",),
     "sync_account": ("sync_account",),
@@ -94,6 +103,9 @@ _JOB_RUN_NAMES: dict[str, tuple[str, ...]] = {
     "llm_midday": ("llm_midday",),
     "llm_close": ("llm_close",),
     "llm_weekly_review": ("llm_weekly_review",),
+    "core_rebalance_1000": ("core_rebalance",),
+    "core_rebalance_1515": ("core_rebalance",),
+    "midday_cut": ("midday_cut", "core_rebalance"),
 }
 
 
@@ -129,7 +141,9 @@ def _log_job(name: str, fn):
         jr_id = jr.id
     status, msg = "ok", ""
     try:
-        fn()
+        result = fn()
+        if result is not None:
+            msg = str(result)[:1000]  # e.g. the core rebalance's decision
     except Exception as exc:
         status = "failed"
         msg = repr(exc)
@@ -149,25 +163,50 @@ _EXITING_ORDER_TYPES = {"market", "stop", "stop_limit", "trailing_stop"}
 
 
 _remaining_qty = remaining_qty  # unfilled qty of an open-order dict
+ET = ZoneInfo("America/New_York")
+
+
+def _opening_settled() -> bool:
+    """False for the first 5 min of the session: the 09:30:00 sync reads
+    marks before the opening cross prints."""
+    return datetime.now(ET).time() >= dtime(9, 35)
 
 
 def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
     acct = alpaca.account()
-    # Snapshot portfolio value. The SPY mark is cosmetic (benchmark column);
-    # a data-API hiccup here used to abort the whole sync, synthetic stops
-    # included.
-    try:
-        spy_price = alpaca.latest_quotes(["SPY"]).get("SPY")
-    except Exception as exc:
-        logger.warning("sync: SPY quote failed, snapshot without benchmark: {}", exc)
-        spy_price = None
+    live_positions = {p.symbol: p for p in alpaca.positions()}
+    # Snapshot portfolio value with a SPY mark beside it: the benchmark every
+    # "vs SPY" number is measured against. The held SPY position's mark is a
+    # last trade, the same basis as account equity. The IEX quote midpoint
+    # used until 2026-11-09 was >0.25% off SPY's close on 31 of 134 days
+    # (see performance.spy_bar_closes); it is now only the fallback for a
+    # book without SPY. A data-API hiccup must not abort the sync, synthetic
+    # stops included.
+    held_spy = live_positions.get("SPY")
+    spy_price = held_spy.market_price if held_spy else None
+    if not spy_price:
+        try:
+            spy_price = alpaca.latest_quotes(["SPY"]).get("SPY")
+        except Exception as exc:
+            logger.warning("sync: SPY quote failed, snapshot without benchmark: {}", exc)
+            spy_price = None
     with SessionLocal.begin() as s:
         s.add(PortfolioSnapshot(
             equity=acct.equity, cash=acct.cash,
             buying_power=acct.buying_power, spy_close=spy_price,
         ))
 
-    live_positions = {p.symbol: p for p in alpaca.positions()}
+    # Peaks and synthetic stops trade regular-session prices only: the sync
+    # runs 24/7 and Alpaca marks positions on thin extended-hours prints, so
+    # an after-hours spike lifted the peak and an after-hours dip queued a
+    # DAY market sell that filled at the open whether or not it recovered.
+    # An after-hours gap is still sold, by the first in-session sync.
+    try:
+        in_session = alpaca.market_is_open()
+    except Exception as exc:
+        logger.warning("sync: market clock failed, treating as in session: {}", exc)
+        in_session = True
+    in_session = in_session and _opening_settled()
 
     # Open orders, fetched once per sync. Used to (a) reconcile which
     # positions really have a live broker-side trailing stop and (b) keep
@@ -208,7 +247,7 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
                 row.market_price = lp.market_price
                 row.market_value = lp.market_value
                 row.unrealized_pnl = lp.unrealized_pl
-                if lp.market_price > (row.peak_price or 0):
+                if in_session and lp.market_price > (row.peak_price or 0):
                     row.peak_price = lp.market_price
                 row.updated_at = datetime.now(timezone.utc)
 
@@ -256,6 +295,8 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
             trail = row.trail_pct or LLM_TRAILING_STOP_PCT
             if (
                 not settings.dry_run
+                and in_session
+                and not core.is_core(sym)  # the benchmark sleeve carries no stop
                 and not row.stop_order_id
                 and lp.market_price > 0
                 and (row.peak_price or 0) > 0
@@ -270,9 +311,13 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
                     (sym, float(lp.qty or 0), float(row.peak_price or 0), float(lp.market_price), trail)
                 )
         # Remove rows that Alpaca no longer reports (fully closed positions).
-        for sym in list(existing.keys()):
-            if sym not in live_positions:
-                s.delete(existing[sym])
+        # A row place_buy created minutes ago can predate its fill in this
+        # snapshot; deleting it would drop the trail recorded at buy time.
+        now = datetime.now(timezone.utc)
+        for sym, row in existing.items():
+            opened = row.opened_at if row.opened_at.tzinfo else row.opened_at.replace(tzinfo=timezone.utc)
+            if sym not in live_positions and (now - opened).total_seconds() > 600:
+                s.delete(row)
 
     # Fire any synthetic-stop sells outside the DB transaction.
     for sym, qty, peak, mkt, trail in synthetic_sells:
@@ -331,7 +376,7 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
                 trade = Trade(
                     ticker=sym, side="sell", qty=qty, price=mkt,
                     notional=qty * mkt, status="submitted", alpaca_order_id=order_id,
-                    dry_run=False,
+                    dry_run=False, sleeve="synthetic",
                 )
                 s.add(trade)
                 # Flush to populate trade.id BEFORE creating the Decision, then
@@ -347,6 +392,12 @@ def _sync_account_and_positions(alpaca: AlpacaClient) -> None:
                     dry_run=False,
                     trade_id=trade.id,
                 ))
+                trade_id = trade.id
+            events.record(
+                "order", "sync", f"STOP SOLD {sym} ${qty * mkt:,.0f}", symbol=sym, severity=3,
+                detail=f"${mkt:.2f} fell {drop_pct:.1f}% from peak ${peak:.2f} (trail {trail:.0%})",
+                ref=trade_id, payload={"order_id": order_id, "qty": qty, "est_price": mkt},
+            )
         except Exception as exc:
             logger.exception("synthetic stop for {} failed: {}", sym, exc)
 
@@ -423,15 +474,19 @@ def _reconcile_trade_fills(alpaca: AlpacaClient) -> None:
         logger.info("reconciled {} trade fill(s) against Alpaca", updated)
 
 
+PRICE_HISTORY_BARS = 520  # ~2 trading years
+
+
 def _refresh_price_history(alpaca: AlpacaClient) -> None:
-    """Load up to ~1yr of daily bars for the universe (momentum/dip scoring,
-    regime breadth) plus the monitor-only instruments the dashboard shows
-    (sectors, global, FX, commodities, crypto — never tradable)."""
+    """Load ~2yr of daily bars for the universe (factor scores in bot/quant.py
+    need 252 bars of lookback plus history to measure their IC; regime
+    breadth) plus the monitor-only instruments the dashboard shows (sectors,
+    global, FX, commodities, crypto — never tradable)."""
     universe = EQUITY_UNIVERSE + FIXED_INCOME_UNIVERSE + ["SPY"] + list(MONITOR_EXTRA)
     # Deduplicate
     universe = list(dict.fromkeys(universe))
     for ticker in universe:
-        bars = alpaca.daily_bars(ticker, limit=260)
+        bars = alpaca.daily_bars(ticker, limit=PRICE_HISTORY_BARS)
         if not bars:
             continue
         with SessionLocal.begin() as s:
@@ -529,8 +584,42 @@ def weekly_profile_refresh() -> None:
     profiles_job.run()
 
 
+def daily_drift_audit() -> None:
+    """Webull-style portfolio review: the book vs strategy.md's prompt-only
+    rules (stale theses, holding periods, sector creep, cash), logged as
+    agent events. Lazy import — see the routines' note on import timing."""
+    from bot import intel
+    _log_job("drift_audit", intel.record_drift_events)
+
+
 def daily_earnings_refresh() -> None:
     _log_job("earnings_daily", earnings_job.run)
+
+
+def core_rebalance_job() -> None:
+    """Keep idle cash in the benchmark (bot/core.py)."""
+    if not _is_trading_day():
+        _skip_job("core_rebalance", "NYSE holiday — market closed today")
+        return
+    _log_job("core_rebalance", core.rebalance)
+
+
+# The 14:15 cut backstop and the 5-min sync's synthetic stop both sell from a
+# snapshot read at their start, and both fire at 14:15: run concurrently, a
+# name past both lines was sold twice (a short on whole shares). Serialized,
+# the later one sees the earlier one's sell as an exit already working.
+_EXIT_LOCK = threading.Lock()
+
+
+def midday_cut_job() -> None:
+    """Deterministic backstop for the midday cut, after the routine and its
+    retries have had their turn; then re-park the proceeds in the core."""
+    if not _is_trading_day():
+        _skip_job("midday_cut", "NYSE holiday — market closed today")
+        return
+    with _EXIT_LOCK:
+        _log_job("midday_cut", core.cut_losers)
+        _log_job("core_rebalance", core.rebalance)
 
 
 def sync_account_job() -> None:
@@ -541,7 +630,31 @@ def sync_account_job() -> None:
     of the LLM routines, so PortfolioSnapshot history keeps rolling and the
     /positions DB-fallback stays warm.
     """
-    _log_job("sync_account", lambda: _sync_account_and_positions(AlpacaClient()))
+    # Bounded wait: a slow cut must not switch the synthetic stops off.
+    got = _EXIT_LOCK.acquire(timeout=120)
+    try:
+        _log_job("sync_account", lambda: _sync_account_and_positions(AlpacaClient()))
+    finally:
+        if got:
+            _EXIT_LOCK.release()
+    _agent_tick()
+
+
+def _agent_tick() -> None:
+    """Every 5 min, after the sync: expire unapproved proposals, then
+    evaluate alerts / Loops / brief triggers against the fresh book. Its own
+    try so a rule bug never marks the account sync failed. Lazy imports for
+    the same reason the routines use them."""
+    try:
+        from bot import proposals
+        proposals.expire_stale()
+    except Exception:
+        logger.exception("proposal expiry failed")
+    try:
+        from bot import rules
+        rules.evaluate_all(brief_wrap=lambda fn: _run_llm_with_retry(fn, backoff=False))
+    except Exception:
+        logger.exception("rule evaluation failed")
 
 
 # --- Phase 5: LLM routines (gated on settings.llm_routines_enabled) ---
@@ -551,12 +664,126 @@ def sync_account_job() -> None:
 # place_buy correctly rejected with "market is closed". The calendar check
 # costs nothing and records a 'skipped' JobRun for the dashboard. The Friday
 # weekly_review stays ungated — a holiday Friday still had a week to review.
+_TRANSIENT_LLM_ERROR_MARKERS = (
+    "overloaded", "token_expired", "authenticationerror", "timeout", "timed out",
+    "connection", "429", "rate_limit", "500", "502", "503", "504",
+    "server_error", "apiconnectionerror",
+)
+
+
+def _is_transient_llm_error(error: str | None) -> bool:
+    """Provider-side failures worth one more attempt — vs. our own faults
+    (iteration ceiling, budget halt, tool crash) which a retry won't fix."""
+    e = (error or "").lower()
+    return any(m in e for m in _TRANSIENT_LLM_ERROR_MARKERS)
+
+
+# Quota exhaustion resets on the provider's own cycle (hours), not minutes.
+_QUOTA_LLM_ERROR_MARKERS = ("usage_limit_reached", "insufficient_quota", "credit balance")
+
+
+def _fallback_provider() -> str | None:
+    """The fallback backend when it is configured, differs from the primary
+    and is reachable right now; else None."""
+    fb = (LLM_FALLBACK_PROVIDER or "").lower()
+    if not fb or fb == (settings.llm_provider or "").lower():
+        return None
+    try:
+        from bot.llm import ollama_client
+        return fb if ollama_client.ready() else None
+    except Exception:
+        return None
+
+
+def _run_llm_with_retry(run_fn, *, backoff: bool = True) -> None:
+    """Run a routine; if its LLMRun ended ``failed`` on a transient provider
+    error, wait and run it again (fresh LLMRun row). Aug-11/12/13/27 each lost
+    a whole routine to Codex overload / expired-token errors that cleared
+    within minutes. The last retry runs on the local fallback model, and a
+    quota error switches to it at once with no wait (Oct-16 lost every
+    routine to Codex usage_limit_reached). Runs in the job's own worker
+    thread, so the sleep blocks nothing else on the scheduler.
+
+    ``backoff=False`` is for runs that can't wait (the premarket catch-up
+    ahead of the buy window, a rule-fired flash brief): one attempt, then at
+    most one more, at once, on the fallback. Both used to run bare, so the
+    Codex weekly quota of Nov 12–18 2026 cost five premarkets in a row while
+    execute/midday/close carried on locally."""
+    from bot.llm.runner import provider_override
+    backend: str | None = None
+    for attempt in range(LLM_ROUTINE_TRANSIENT_RETRIES + 1):
+        with provider_override(backend):
+            run_id = run_fn()
+        with SessionLocal() as s:
+            row = s.get(LLMRun, run_id) if run_id is not None else None
+        if row is None or row.status != "failed" or not _is_transient_llm_error(row.error):
+            return
+        if attempt >= LLM_ROUTINE_TRANSIENT_RETRIES:
+            logger.error("routine {} failed after {} retries: {}", row.routine, attempt, row.error)
+            return
+        quota = any(m in (row.error or "").lower() for m in _QUOTA_LLM_ERROR_MARKERS)
+        if backend is None and (quota or not backoff or attempt == LLM_ROUTINE_TRANSIENT_RETRIES - 1):
+            backend = _fallback_provider()
+            if backend and (quota or not backoff):
+                logger.warning("routine {} failed on the provider ({}); re-running now on {}",
+                               row.routine, (row.error or "")[:120], backend)
+                continue
+        if not backoff:
+            return
+        logger.warning(
+            "routine {} hit transient error ({}); retrying in {}s",
+            row.routine, (row.error or "")[:120], LLM_ROUTINE_RETRY_DELAYS_SECONDS[attempt],
+        )
+        time.sleep(LLM_ROUTINE_RETRY_DELAYS_SECONDS[attempt])
+
+
+# Execute buys from the ideas premarket wrote at 07:00 ET. The PC was asleep
+# for that slot on 4 of 11 sessions (Oct 26 – Nov 9 2026: no premarket row,
+# not even a 'missed' one, because the process was started after it), and
+# execute re-read the previous session's ideas. So execute runs a missing
+# premarket itself first; the lock also makes it wait out one still in flight.
+_PREMARKET_LOCK = threading.Lock()
+
+
+def _premarket_done_today() -> bool:
+    start = datetime.now(ET).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    with SessionLocal() as s:
+        return s.scalar(
+            sa_select(LLMRun.id)
+            .where(LLMRun.routine == "premarket", LLMRun.status == "ok", LLMRun.started_at >= start)
+            .limit(1)
+        ) is not None
+
+
+def _catch_up_regime() -> None:
+    """Refresh a stale regime before a routine sizes off it. The snapshot is
+    written at 17:20 ET every day, weekends included, so a row older than
+    about a day means the PC slept through it: there is none for Fri
+    2026-11-13, and Monday's execute read Thursday's risk_on. Prices first —
+    trend and breadth are built on them and the 16:30 ET refresh was missed
+    with it. No row at all is a fresh DB; the evening job populates it."""
+    try:
+        snap = regime_job.latest()
+        if not snap or not snap.get("as_of"):
+            return
+        as_of = datetime.fromisoformat(snap["as_of"]).replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - as_of < timedelta(hours=26):
+            return
+        logger.warning("regime snapshot is from {}; refreshing prices and regime before the routine", as_of)
+        daily_price_refresh()
+        daily_regime_refresh()
+    except Exception:  # a catch-up must never cost the routine itself
+        logger.exception("regime catch-up failed")
+
+
 def _llm_premarket() -> None:
     if not _is_trading_day():
         _skip_job("llm_premarket", "NYSE holiday — market closed today")
         return
     from bot.routines import premarket
-    _log_job("llm_premarket", premarket.run)
+    with _PREMARKET_LOCK:
+        _catch_up_regime()
+        _log_job("llm_premarket", lambda: _run_llm_with_retry(premarket.run))
 
 
 def _llm_execute() -> None:
@@ -564,7 +791,15 @@ def _llm_execute() -> None:
         _skip_job("llm_execute", "NYSE holiday — market closed today")
         return
     from bot.routines import execute as ex
-    _log_job("llm_execute", ex.run)
+    with _PREMARKET_LOCK:
+        _catch_up_regime()
+        if not _premarket_done_today():
+            from bot.routines import premarket
+            logger.warning("no premarket run today (scheduler down at 07:00 ET?); running it before execute")
+            # No backoff: the retry schedule (+10/+15/+25 min) would push the
+            # day's only buy window an hour past the open.
+            _log_job("llm_premarket", lambda: _run_llm_with_retry(premarket.run, backoff=False))
+    _log_job("llm_execute", lambda: _run_llm_with_retry(ex.run))
 
 
 def _llm_midday() -> None:
@@ -572,7 +807,7 @@ def _llm_midday() -> None:
         _skip_job("llm_midday", "NYSE holiday — market closed today")
         return
     from bot.routines import midday
-    _log_job("llm_midday", midday.run)
+    _log_job("llm_midday", lambda: _run_llm_with_retry(midday.run))
 
 
 def _llm_close() -> None:
@@ -580,12 +815,12 @@ def _llm_close() -> None:
         _skip_job("llm_close", "NYSE holiday — market closed today")
         return
     from bot.routines import close as cl
-    _log_job("llm_close", cl.run)
+    _log_job("llm_close", lambda: _run_llm_with_retry(cl.run))
 
 
 def _llm_weekly_review() -> None:
     from bot.routines import weekly_review
-    _log_job("llm_weekly_review", weekly_review.run)
+    _log_job("llm_weekly_review", lambda: _run_llm_with_retry(weekly_review.run))
 
 
 def _setup_logging() -> None:
@@ -699,6 +934,10 @@ def build_scheduler() -> BlockingScheduler:
     scheduler.add_job(daily_macro_refresh, CronTrigger(
         hour=17, minute=40, timezone="America/New_York"),
         id="macro")
+    # After the close routine (16:00) has written its log.
+    scheduler.add_job(daily_drift_audit, CronTrigger(
+        day_of_week="mon-fri", hour=16, minute=20, timezone="America/New_York"),
+        id="drift_audit")
     scheduler.add_job(weekly_profile_refresh, CronTrigger(
         day_of_week="sun", hour="5", minute="0", timezone="UTC"),
         id="profiles")
@@ -707,6 +946,18 @@ def build_scheduler() -> BlockingScheduler:
     scheduler.add_job(daily_earnings_refresh, CronTrigger(
         hour="22", minute="0", timezone="UTC"),
         id="earnings")
+
+    # Core sleeve (bot/core.py): park idle cash in SPY after the buy window,
+    # after the midday cut, and once more before the last-30-min rule. Picks
+    # fund themselves from it on demand, so timing only bounds idle cash.
+    for hour, minute in ((10, 0), (15, 15)):
+        scheduler.add_job(core_rebalance_job, CronTrigger(
+            day_of_week="mon-fri", hour=hour, minute=minute, timezone="America/New_York"),
+            id=f"core_rebalance_{hour}{minute:02d}", max_instances=1, coalesce=True)
+    # 14:15 ET: the midday routine (13:00) plus its +10/+15/+25 min retries are done.
+    scheduler.add_job(midday_cut_job, CronTrigger(
+        day_of_week="mon-fri", hour=14, minute=15, timezone="America/New_York"),
+        id="midday_cut", max_instances=1, coalesce=True)
 
     # Account + positions sync — every 5 min, all hours. Cheap (one Alpaca
     # account+positions call) and keeps PortfolioSnapshot history rolling

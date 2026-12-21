@@ -517,7 +517,7 @@ export function Brief({ className = "", style }: { className?: string; style?: C
                     </span>
                     <span
                       className={s.stHead}
-                      title="STOP UNFILLED (solid) = the trailing stop was breached but the broker order didn't fill; SELL MANUALLY (outlined) = below the −7% cut and the bot is off; WATCH = near a level"
+                      title="STOP UNFILLED (solid) = the trailing stop was breached but the broker order didn't fill; SELL MANUALLY (outlined) = below the midday cut and the bot is off; WATCH = near a level"
                     >
                       STATUS
                     </span>
@@ -541,13 +541,13 @@ export function Brief({ className = "", style }: { className?: string; style?: C
                       {r.common ? "TKR" : "RISK"}
                     </span>
                     {r.common ? (
-                      <span title="The binding guard's price (the tighter of the 10% trailing stop and the −7% cut)">GUARD PX</span>
+                      <span title="The binding guard's price (the tighter of the trailing stop and the midday cut)">GUARD PX</span>
                     ) : (
                       <span title="SELL MANUALLY (outlined) = nothing will sell it; STOP UNFILLED (solid) = a broker stop exists but hasn't filled; SELL @ MIDDAY / SELLS @ SYNC (warn) = the bot will sell">
                         STATUS
                       </span>
                     )}
-                    <span className={s.r} title="Last price vs the binding guard (the tighter of the 10% trailing stop and the −7% cut) — same as PORT's DIST. Negative = already through it.">
+                    <span className={s.r} title="Last price vs the binding guard (the tighter of the trailing stop and the midday cut) — same as PORT's DIST. Negative = already through it.">
                       TO GUARD
                     </span>
                     <span className={`${s.r} ${s.sorted}`} title="Sorted by this column, largest first: $ value below the binding guard = (guard − last) × shares">
@@ -664,7 +664,7 @@ function GuardRow({ it, style }: { it: BriefItem; style?: CSSProperties }) {
       <span className={s.detail}>
         <span>wt {m.weight != null ? `${(m.weight * 100).toFixed(1)}%` : "—"}</span>
         <span
-          title={`Binding guard: ${m.guard_kind ?? "—"} at ${fmtPx(m.guard_price)} (same as PORT's DIST)\n−7% cut ${fmtPx(m.cut_price)} (${fmtChg(m.cut_distance, 1)}) · 10% trailing stop ${fmtPx(m.stop_price)} (${fmtChg(m.stop_distance, 1)})`}
+          title={`Binding guard: ${m.guard_kind ?? "—"} at ${fmtPx(m.guard_price)} (same as PORT's DIST)\nmidday cut ${fmtPx(m.cut_price)} (${fmtChg(m.cut_distance, 1)}) · ${Math.round((m.trail_pct ?? 0.1) * 100)}% trailing stop ${fmtPx(m.stop_price)} (${fmtChg(m.stop_distance, 1)})`}
         >
           to {m.guard_kind ?? "guard"} <b className={distTint(gd)}>{fmtChg(gd, 1)}</b>
         </span>

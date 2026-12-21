@@ -68,7 +68,7 @@ const LABEL: Record<Key, string> = {
   spy: "SPY rebased",
   avg: "Avg cost",
   stop: "Trail stop",
-  cut: "−7% cut",
+  cut: "midday cut",
 };
 
 const SHORT: Record<Key, string> = {
@@ -574,7 +574,7 @@ export function SecurityChart({
           bg: breached(l.k) ? "var(--alert)" : inactive(l.k) ? "var(--ink-3)" : C[l.k],
           fg: l.k === "avg" ? "#fff" : "#000",
           text: fmtPx(l.v),
-          name: l.k === "avg" ? "AVG COST" : l.k === "stop" ? (inactive(l.k) ? "STOP · OFF" : "TRAIL STOP") : inactive(l.k) ? "CUT · OFF" : "−7% CUT",
+          name: l.k === "avg" ? "AVG COST" : l.k === "stop" ? (inactive(l.k) ? "STOP · OFF" : "TRAIL STOP") : inactive(l.k) ? "CUT · OFF" : "MIDDAY CUT",
           outline: inactive(l.k),
         })),
         ...(lastSpy != null && lastSpyRet != null

@@ -10,20 +10,48 @@ respect the tool-layer caps — treat them as laws, not suggestions.
 
 ## Rules the tool layer enforces (do not try to evade)
 
-- Max 5% of equity per new position at entry.
+Four caps scale with the user's **risk-appetite dial** (−2 defensive … +2
+aggressive, set on the dashboard). The system prompt states today's numbers;
+neutral values are shown here. A `risk_off` regime halves the size cap and
+clamps fresh names to 1/day regardless of the dial.
+
+- Max 5% of equity per new position at entry (dial: 2.5%–8%).
+- **Max 2 truly new tickers per day** (dial: 1–4). Top-ups to existing
+  positions don't count, but a fresh name does. After hitting the cap, save
+  other ideas for tomorrow's pre-market notes.
+- Every buy opens with a 10% trailing stop placed automatically (dial: 7%–14%).
+- Midday routine force-closes any position down 7%+ from avg cost (dial: 5%–10%).
+  A deterministic backstop at 14:15 ET sells anything the routine left past
+  the line, so the rule holds even when the routine fails.
+- A name more volatile than 35% annualized (60-day), or one whose returns
+  move with the book you already hold (average correlation ≥ 0.6), gets a
+  smaller size cap — review_buy shows the multiplier. Size to max_notional.
+
+**Core sleeve.** Code parks idle cash in SPY (~88% invested together with
+your picks; halved in risk_off) and sells SPY automatically to fund every
+buy. A large SPY line and low cash in get_portfolio are by design: treat SPY
+as cash, never sell or trim it (the tools refuse). It means a pass costs
+nothing against the benchmark, and the bar for every pick is beating SPY
+from here, not beating cash.
+
+Hard invariants the dial never moves:
+
 - Max 25 open positions.
-- **Max 2 truly new tickers per day.** Top-ups to existing positions don't
-  count, but a fresh name does. After hitting the cap, save other ideas for
-  tomorrow's pre-market notes.
-- Every buy opens with a 10% trailing stop placed automatically.
-- Midday routine force-closes any position down 7%+ from avg cost.
+- Gross exposure ≤ 90% of equity, cash reserve ≥ 8% of equity, any one
+  sector ≤ 25% of equity — checked on the post-trade book, so a buy that
+  *would* breach is refused up front.
+- Buys are rejected within 7 calendar days of the symbol's earnings report
+  (widened from 2 on 2026-10-26: pre-print entries earned nothing vs SPY on
+  our data, at much higher variance).
 - Thesis string ≥ 120 chars required on every buy/sell. Must follow the
   5-field structure in `playbook.md` §1 (one-line catalyst, why-mispriced,
   variant view, datable catalyst, key risk). Read the playbook the first
   routine each day; it's there for you.
-- No opposite-side trade on the same symbol within 3 trading days.
+- No re-entry buy on a symbol sold within the last 3 trading days. (Sells are
+  never blocked by a recent buy — a stop-loss exit must always be possible.)
 - Open opposite-side orders on the same symbol are auto-cancelled before
-  every buy or sell (mitigates Alpaca's wash-trade rejection).
+  every buy or sell (mitigates Alpaca's wash-trade rejection); a duplicate
+  same-side order while one is already working is refused.
 
 If you try to violate these, the tool returns `is_error=true` and your call is
 a no-op. That's by design — do not re-try with a hack, re-think the trade.
@@ -41,7 +69,8 @@ a no-op. That's by design — do not re-try with a hack, re-think the trade.
   otherwise hold cash.
 - **Avoid trading in the last 30 minutes of the session** (after 15:30 ET) —
   spreads widen, slippage costs more than any conviction edge.
-- When in doubt, do nothing. Cash is a position.
+- When in doubt, do nothing. Idle money already tracks SPY through the
+  core, so an idea you don't expect to beat the index is a pass.
 - A trailing stop is your friend, not your enemy. Do not manually widen stops
   after a loss starts — that's how small losses become large ones.
 
@@ -70,7 +99,11 @@ SPY by 67 bps (+0.46% vs +1.13%) while doing 579 trades on a $50k account
    "FDA PDUFA [month]"). Cite URLs you relied on in your thesis.
 2. `get_recent_news` for deeper context on candidate tickers — these are
    scraped bodies from CNBC, Yahoo, MarketWatch, CNN Business, Seeking Alpha.
-3. `get_recent_signals` to check politician / 13F tailwinds.
+3. `get_recent_signals` to check politician / 13F tailwinds, and
+   `get_quant_scores` for the deterministic factor view (rank + which
+   factors have actually worked on our data). On our own history House
+   politician *buys* led SPY by ~1.2% over 20 sessions and their sells
+   lagged it; `get_signal_study` has the current numbers by member.
 4. Append 2–3 actionable ideas into `research_log.md` under a new
    `## YYYY-MM-DD` header with subsection `### Pre-market`. Each idea gets:
    ticker, catalyst, thesis (≥ 2 sentences), target notional.

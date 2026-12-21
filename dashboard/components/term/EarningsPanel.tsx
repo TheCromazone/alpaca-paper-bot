@@ -3,7 +3,7 @@
 /**
  * EVTS — earnings on deck. /earnings/upcoming grouped by report day:
  * ticker (held flag) · BMO/AMC · EPS estimate · last-4Q surprise bars
- * (oldest → newest) · average surprise. Held names inside the 2-day buy
+ * (oldest → newest) · average surprise. Held names inside the buy
  * blackout (bot/llm/tools.py EARNINGS_BLACKOUT_DAYS) get a warn marker.
  */
 import { useMemo, useState, type CSSProperties } from "react";
@@ -12,9 +12,9 @@ import { api, term, type EarningsEvent } from "@/lib/api";
 import { fmtChg, tone } from "@/lib/format";
 import { Empty, Panel, Seg, Skeleton, useNow } from "./ui";
 import { HeldKey, ScrollArea, Tkr, dayDiff, dayLabel, etKey, useHeld } from "./feedKit";
+import { useCaps } from "./useCaps";
 import s from "./feeds.module.css";
 
-const BLACKOUT_DAYS = 2;
 // Fixed minimums for the Launchpad tile; spare width spreads across columns on wide pages.
 const COLS = "minmax(48px,1.2fr) minmax(28px,.5fr) minmax(42px,.7fr) 30px minmax(46px,.7fr) minmax(24px,.4fr) minmax(46px,.7fr) 10px";
 
@@ -65,6 +65,7 @@ function SurpriseBars({ vals }: { vals: (number | null)[] }) {
 
 export function EarningsPanel({ className = "", style, days = 21 }: { className?: string; style?: CSSProperties; days?: number }) {
   const [filter, setFilter] = useState<Filter>("ALL");
+  const BLACKOUT_DAYS = useCaps().blackout;
   const { data, isLoading, isError } = useQuery<EarningsEvent[]>({
     queryKey: ["earnings", days],
     queryFn: () => api.earnings(days),
@@ -157,7 +158,7 @@ export function EarningsPanel({ className = "", style, days = 21 }: { className?
                       <span>{dayLabel(g.key)}</span>
                       <span className={s.dayRuleLine} />
                       {inBlackout && (
-                        <span className="warn" style={{ fontSize: 9, letterSpacing: "0.08em", opacity: 0.8 }} title="No new buys inside 2 days of a report (tools.py)">
+                        <span className="warn" style={{ fontSize: 9, letterSpacing: "0.08em", opacity: 0.8 }} title={`No new buys inside ${BLACKOUT_DAYS} days of a report (tools.py)`}>
                           BUY BLACKOUT
                         </span>
                       )}

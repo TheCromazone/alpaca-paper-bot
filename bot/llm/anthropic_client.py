@@ -5,7 +5,8 @@ Responsibilities:
 - Compute USD cost from token usage using a baked-in price table. This is
   an approximation — Anthropic publishes final pricing on invoices — but
   it's accurate enough to enforce a daily budget guardrail.
-- Expose ``usage`` as a plain dict the runner can accumulate into LLMRun.
+- Return per-turn usage + cost on ``Turn`` so the runner can accumulate it
+  into LLMRun.
 
 The Messages API does its own tool-use loop orchestration (we hand it tools,
 it returns ``tool_use`` content blocks, we reply with ``tool_result`` blocks,
@@ -15,44 +16,51 @@ a single turn.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
 
 from anthropic import Anthropic
+from loguru import logger
 
-from bot.config import settings
+from bot.config import LLM_MAX_OUTPUT_TOKENS, settings
 
 
-# Per-1M-token USD pricing. Kept conservative — when Anthropic changes
-# pricing, update here; the daily budget guard will tighten automatically.
-# Current public pricing for Opus-class models (Apr 2026 reference):
-#   input:        $15 / 1M
-#   output:       $75 / 1M
-#   cache write:  $18.75 / 1M  (1.25× input)
-#   cache read:   $1.50 / 1M   (0.10× input)
-#   web_search:   $10 / 1000 searches (built into server tool pricing)
-_PRICE_PER_1M = {
-    "input":       15.00,
-    "output":      75.00,
-    "cache_write": 18.75,
-    "cache_read":   1.50,
+# USD per 1M tokens: (input, output, 5-min cache write, cache read).
+# A turn is priced by the model that actually served it — a refusal
+# fallback can hand a turn to another Opus. Unknown models price as Opus 5;
+# add a row when LLM_MODEL moves.
+_OPUS_5 = (5.00, 25.00, 6.25, 0.50)  # Opus 5 / 4.8 / 4.7
+_PRICE_PER_1M: dict[str, tuple[float, float, float, float]] = {
+    "claude-opus-5-6": (4.00, 20.00, 5.00, 0.20),
+    "claude-opus-5-5": (4.00, 20.00, 5.00, 0.20),
+    "claude-opus-5": _OPUS_5,
+    "claude-opus-4-8": _OPUS_5,
+    "claude-opus-4-7": _OPUS_5,
 }
 _WEB_SEARCH_PER_CALL = 10.00 / 1000
 
+# Opt-in for server-side refusal fallbacks (see create_turn).
+_FALLBACK_BETA = "server-side-fallback-2026-07-01"
+
 
 def compute_cost_usd(
+    model: str,
     input_tokens: int,
     output_tokens: int,
     cache_read_tokens: int,
     cache_write_tokens: int,
     web_search_calls: int,
 ) -> float:
-    return (
-        input_tokens       * _PRICE_PER_1M["input"]       / 1_000_000
-        + output_tokens    * _PRICE_PER_1M["output"]      / 1_000_000
-        + cache_read_tokens  * _PRICE_PER_1M["cache_read"]  / 1_000_000
-        + cache_write_tokens * _PRICE_PER_1M["cache_write"] / 1_000_000
-        + web_search_calls * _WEB_SEARCH_PER_CALL
+    # Longest key first so "claude-opus-5-5" never matches the "claude-opus-5" row.
+    key = next(
+        (k for k in sorted(_PRICE_PER_1M, key=len, reverse=True) if model.startswith(k)),
+        None,
     )
+    p_in, p_out, p_write, p_read = _PRICE_PER_1M[key] if key else _OPUS_5
+    return (
+        input_tokens * p_in
+        + output_tokens * p_out
+        + cache_write_tokens * p_write
+        + cache_read_tokens * p_read
+    ) / 1_000_000 + web_search_calls * _WEB_SEARCH_PER_CALL
 
 
 @dataclass
@@ -65,13 +73,21 @@ class Turn:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
     web_search_calls: int = 0
+    usd_cost: float = 0.0             # stays 0.0 on flat-fee providers (Codex/Plus)
+    stop_details: dict | None = None  # populated on stop_reason == "refusal"
 
 
 class AnthropicClient:
     """Stateless wrapper — callers pass full message history each turn."""
 
-    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str | None = None,
+        model: str | None = None,
+        effort: str = "medium",
+    ) -> None:
         self.model = model or settings.llm_model
+        self.effort = effort
         # Apr-21 smoke test: SDK's 5 retries weren't enough when 11 back-to-
         # back turns burst past 30k tokens/min. The runner now sleeps
         # LLM_TURN_THROTTLE_SECONDS between turns to prevent sustained
@@ -88,7 +104,7 @@ class AnthropicClient:
         system: list[dict],
         messages: list[dict],
         tools: list[dict],
-        max_tokens: int = 4096,
+        max_tokens: int = LLM_MAX_OUTPUT_TOKENS,
         enable_web_search: bool = False,
         web_search_max_uses: int = 5,
     ) -> Turn:
@@ -101,44 +117,59 @@ class AnthropicClient:
         extra_tools: list[dict] = []
         if enable_web_search:
             extra_tools.append({
-                "type": "web_search_20250305",
+                # Dynamic filtering: the model trims results with code before
+                # they reach the context, so fewer input tokens.
+                "type": "web_search_20260318",
                 "name": "web_search",
                 "max_uses": web_search_max_uses,
             })
 
-        resp = self.client.messages.create(
+        resp = self.client.beta.messages.create(
             model=self.model,
             system=system,
             messages=messages,
             tools=tools + extra_tools,
-            max_tokens=max_tokens,
+            max_tokens=max_tokens,  # thinking counts toward this
+            # Opus 5.6 always thinks; effort is the depth/cost dial and its
+            # API default is "medium", so the runner always sets it.
+            thinking={"type": "adaptive"},
+            output_config={"effort": self.effort},
+            # prompts.py puts an explicit breakpoint on the strategy block;
+            # this automatic one rides the end of the growing transcript, so
+            # every turn re-reads earlier turns at 0.05x — and cache reads
+            # don't count toward the org's input-tokens/min limit.
+            cache_control={"type": "ephemeral"},
+            # A safety-classifier false positive (say, the bio classifier on
+            # a biotech name) gets re-served by Anthropic's recommended
+            # fallback model instead of failing the routine.
+            betas=[_FALLBACK_BETA],
+            extra_body={"fallbacks": "default"},
         )
+        if not resp.model.startswith(self.model):
+            logger.warning(
+                "anthropic turn served by fallback model {} (requested {})",
+                resp.model, self.model,
+            )
 
-        usage = getattr(resp, "usage", None)
-        in_tok = getattr(usage, "input_tokens", 0) or 0
-        out_tok = getattr(usage, "output_tokens", 0) or 0
-        cr_tok = getattr(usage, "cache_read_input_tokens", 0) or 0
-        cw_tok = getattr(usage, "cache_creation_input_tokens", 0) or 0
-
-        # Count web_search server-tool invocations inside content blocks.
-        ws_calls = 0
-        content_list: list[dict] = []
-        for block in resp.content:
-            # Each block is a pydantic model; serialise to dict for persistence.
-            try:
-                block_dict = block.model_dump()
-            except AttributeError:
-                block_dict = dict(block)
-            content_list.append(block_dict)
-            if block_dict.get("type") == "server_tool_use" and block_dict.get("name") == "web_search":
-                ws_calls += 1
-
-        return Turn(
+        # by_alias + exclude_none reproduces the blocks the way the API sent
+        # them. The next turn must replay every block unmodified and in place,
+        # ``fallback`` switch markers included: Opus 5.6 ties its thinking
+        # blocks to the exact history before them and 400s on an edited one.
+        content = [b.model_dump(by_alias=True, exclude_none=True) for b in resp.content]
+        usage = resp.usage
+        server_tools = usage.server_tool_use
+        turn = Turn(
             stop_reason=resp.stop_reason or "end_turn",
-            content=content_list,
-            input_tokens=in_tok,
-            output_tokens=out_tok,
-            cache_read_tokens=cr_tok,
-            cache_write_tokens=cw_tok,
-            web_search_calls=ws_calls,
+            content=content,
+            input_tokens=usage.input_tokens or 0,
+            output_tokens=usage.output_tokens or 0,
+            cache_read_tokens=usage.cache_read_input_tokens or 0,
+            cache_write_tokens=usage.cache_creation_input_tokens or 0,
+            web_search_calls=(server_tools.web_search_requests or 0) if server_tools else 0,
+            stop_details=resp.stop_details.model_dump() if resp.stop_details else None,
         )
+        turn.usd_cost = compute_cost_usd(
+            resp.model, turn.input_tokens, turn.output_tokens,
+            turn.cache_read_tokens, turn.cache_write_tokens, turn.web_search_calls,
+        )
+        return turn

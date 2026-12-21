@@ -469,6 +469,43 @@
   color: var(--warn);
 }
 
+/* BOT CAPS — the bot's own verdict on this order (informational). */
+.botCaps {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 3px;
+  font-family: var(--font-plex-mono), monospace;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: help;
+}
+.botLbl {
+  flex: none;
+  font-family: var(--font-plex-cond), sans-serif;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+.botOk {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-2);
+}
+.botNo {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--warn);
+}
+
 .err {
   font-family: var(--font-plex-mono), monospace;
   font-size: 11px;

@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # as a fallback — flip LLM_PROVIDER=anthropic if codex breaks.
     llm_provider: str = Field("codex_oauth", alias="LLM_PROVIDER")
     anthropic_api_key: str = Field("", alias="ANTHROPIC_API_KEY")
-    llm_model: str = Field("claude-opus-4-7", alias="LLM_MODEL")
+    llm_model: str = Field("claude-opus-5-6", alias="LLM_MODEL")
     llm_model_codex: str = Field("gpt-5.5", alias="LLM_MODEL_CODEX")
     llm_daily_usd_budget: float = Field(5.00, alias="LLM_DAILY_USD_BUDGET")
     # Feature flag — set to true only after Phase 5 cutover. Until then,
@@ -58,6 +58,25 @@ class Settings(BaseSettings):
     # configured backend (Codex OAuth / Anthropic).
     google_ai_api_key: str = Field("", alias="GOOGLE_AI_API_KEY")
     gemini_model: str = Field("gemini-2.5-flash", alias="GEMINI_MODEL")
+
+    # Shared key the hosted dashboard (Vercel) sends as X-Api-Key through the
+    # tunnel. Empty = proxied requests are refused; direct localhost is open.
+    api_token: str = Field("", alias="API_TOKEN")
+
+    # ---------- Dashboard chat agent ("the Desk") ----------
+    # Local Ollama model behind the dashboard's chat drawer. Separate from the
+    # routines' provider on purpose: $0, offline, and it never places an
+    # order without a confirmation card. See bot/llm/chat_agent.py.
+    ollama_url: str = Field("http://127.0.0.1:11434", alias="OLLAMA_URL")
+    chat_model: str = Field("qwen3.8:27b", alias="CHAT_MODEL")
+    # 48k fits the RTX 5090 alongside the 17 GB model (~25 GB total). The
+    # fixed overhead is ~5k tokens (system prompt + 30 tool schemas) and the
+    # rebalance-plan turn alone ran 15.7k prompt + 12.5k thinking/output
+    # (28k) on 2026-09-14; the old 24k window went silent
+    # (done_reason=length). Ollama reloads the model (~20 s) whenever another
+    # app requests it with a different num_ctx — keep other local apps
+    # (JobPilot) on the same number to avoid ping-pong.
+    chat_num_ctx: int = Field(49152, alias="CHAT_NUM_CTX")
 
 
 settings = Settings()
@@ -314,6 +333,9 @@ CLOSE_SCORE_THRESHOLD = -1.0
 # memory/strategy.md's "caps you can't evade" list stays in sync with code.
 LLM_MAX_POSITION_PCT = 0.05        # 5% of equity per new position at entry
 LLM_MAX_POSITIONS = 25             # hard cap on concurrent holdings
+LLM_MAX_GROSS_EXPOSURE_PCT = 0.90  # no margin/leverage; leave room for exits and slippage
+LLM_MIN_CASH_RESERVE_PCT = 0.08     # preserve dry powder even when buying power is higher
+LLM_MAX_SECTOR_EXPOSURE_PCT = 0.25  # cap correlated exposure, including broad ETFs as a sleeve
 LLM_TRAILING_STOP_PCT = 0.10       # 10% trailing stop attached to every buy
 LLM_MIDDAY_STOP_LOSS_PCT = 0.07    # midday routine force-closes names down this much from avg cost
 LLM_WASH_TRADE_LOOKBACK_DAYS = 3   # refuse opposite-side trade on same symbol within this window
@@ -330,11 +352,84 @@ LLM_MAX_TOOL_ITERATIONS = 20       # runner halts a routine after this many tool
 # - 44% of orders were rejected by Alpaca's wash-trade detector. Pre-cancel
 #   any open opposite-side order on the same symbol before submitting.
 LLM_MAX_NEW_POSITIONS_PER_DAY = 2  # cap on fresh-ticker buys per day
+
+# ---------- Core sleeve (bot/core.py) ----------
+# Jun–Oct 2026 the book averaged 60–70% cash (the LLM only buys named
+# catalysts), so it captured about a third of SPY's moves: 60d to 2026-10-16
+# bot −2.4% vs SPY +3.4%. The core parks whatever the picks don't use in the
+# benchmark; picks fund themselves by selling core (bot/core.py:fund).
+# Toggle at runtime with bot_settings key "core_sleeve_enabled" ("0" = off).
+CORE_SYMBOL = "SPY"
+CORE_TARGET_INVESTED_PCT = 0.88  # core + picks; under the 90% gross cap, above the 8% cash floor
+CORE_RISK_OFF_MULT = 0.5         # risk_off regime halves the core's target
+CORE_DEADBAND_PCT = 0.01         # skip core trades smaller than 1% of equity
+CORE_DEPLOYED_ON = "2026-10-19"  # first session of core + quant; perf stats measure from here too
+
+# ---------- Risk-appetite dial (dashboard-steered) ----------
+# The dashboard exposes a 5-stop meter (-2 defensive … +2 aggressive) stored
+# in the bot_settings table. The tool layer reads it fresh per order and
+# scales the *soft* caps below. NOT scaled by the dial (hard invariants):
+# gross exposure 90%, cash floor 8%, sector 25%, 25-position count, wash
+# window, earnings blackout, thesis minimum. risk_off regime still composes
+# on top (halves size, clamps fresh names to 1/day) — the dial can't
+# override the regime brake.
+# picks_max_pct: the most of equity all non-core holdings (held + unfilled
+# buys + the new order) may reach; the rest stays in the SPY core. LLM picks
+# show no edge vs SPY (signal_study llm_buys 20d t=0.5) and lost ≈$3.5k from
+# the 2026-06-02 peak to 10-26 while SPY rose 0.8%; at +2 they displaced the
+# core from 35% to 13% of equity in five sessions. Raise only once the event
+# study turns significant.
+LLM_RISK_APPETITE_PROFILES: dict[int, dict] = {
+    -2: {"label": "defensive",  "position_pct_mult": 0.50, "max_new_per_day": 1,
+         "trailing_stop_pct": 0.07, "midday_cut_pct": 0.05, "picks_max_pct": 0.20,
+         "stance": ("Preserve capital. Pass on marginal ideas, prefer trimming "
+                    "losers, and only exceptional setups deserve new money.")},
+    -1: {"label": "cautious",   "position_pct_mult": 0.75, "max_new_per_day": 1,
+         "trailing_stop_pct": 0.08, "midday_cut_pct": 0.06, "picks_max_pct": 0.30,
+         "stance": ("Lean conservative: fewer, higher-conviction names; cut "
+                    "losers early and skip speculative catalysts.")},
+     0: {"label": "neutral",    "position_pct_mult": 1.00, "max_new_per_day": 2,
+         "trailing_stop_pct": 0.10, "midday_cut_pct": 0.07, "picks_max_pct": 0.40,
+         "stance": "Standard playbook discipline applies."},
+     1: {"label": "assertive",  "position_pct_mult": 1.30, "max_new_per_day": 3,
+         "trailing_stop_pct": 0.12, "midday_cut_pct": 0.09, "picks_max_pct": 0.50,
+         "stance": ("Lean aggressive: take good setups at full size and use "
+                    "the daily fresh-name budget when theses are independent.")},
+     2: {"label": "aggressive", "position_pct_mult": 1.60, "max_new_per_day": 4,
+         "trailing_stop_pct": 0.14, "midday_cut_pct": 0.10, "picks_max_pct": 0.60,
+         "stance": ("Maximize participation: use the full name budget and size "
+                    "caps on your best ideas; momentum and catalyst trades "
+                    "encouraged, accept higher volatility.")},
+}
 # Tool-result payload caps. Lowered 2026-05-07 after 3 consecutive premarket
 # 429 RateLimitError failures (May 4/5/6) — premarket eats most of the 30k
 # input-tokens/minute budget on news payloads.
 LLM_MAX_TOOL_RESULT_NEWS = 5       # was 8 — tool layer trims get_recent_news to this many items
 LLM_MAX_TOOL_RESULT_SIGNALS = 6    # was 10 — similarly for get_recent_signals
+
+# Client-side web_search (Google News RSS) — the fallback registered when the
+# provider has no native server-side search (codex_oauth). Free, so no USD
+# cost; these caps bound token bloat and runaway search loops. Enforced in
+# bot/llm/tools.py, never in prompts.
+LLM_MAX_TOOL_RESULT_WEB = 6          # headlines returned per web_search call
+LLM_WEB_SEARCH_DAILY_CAP = 12        # successful searches per UTC day (process-local)
+LLM_WEB_SEARCH_TIMEOUT_SECONDS = 12  # HTTP timeout per search
+
+# Routine-level retry after a transient provider failure (Codex "servers are
+# currently overloaded", expired token, connection reset). The SDK's own
+# retries span seconds; an overload lasts minutes. One re-run 10 min later
+# has rescued nothing so far only because it didn't exist: Aug-11/12/13/27
+# each lost a whole routine to a failure of this class.
+# Oct-12/13: one 10-min retry wasn't enough — Codex stayed "overloaded" past
+# it and both days lost execute (and Oct-12 premarket + midday). Back off
+# instead: a 09:30 execute retries at ~09:40, ~09:55, ~10:20, all inside the
+# session (place_buy refuses after the close anyway).
+LLM_ROUTINE_RETRY_DELAYS_SECONDS = (600, 900, 1500)
+LLM_ROUTINE_TRANSIENT_RETRIES = len(LLM_ROUTINE_RETRY_DELAYS_SECONDS)
+# Backend for a routine's last retry — and at once on a quota error, which
+# won't clear inside the retry window (2026-10-16 lost every routine to
+# Codex usage_limit_reached). Local Ollama, $0; "" disables the fallback.
+LLM_FALLBACK_PROVIDER = "ollama"
 
 # read_memory tail cap (chars). research_log.md is append-only and had grown
 # to 360 KB by 2026-07-06 — one read_memory('research_log') injected ~90k
@@ -353,6 +448,24 @@ LLM_MEMORY_READ_MAX_CHARS = 24_000
 # turns/min worst-case, comfortably under 30k/min for ~5k-token turns.
 LLM_TURN_THROTTLE_SECONDS = 12     # was 6
 
+# Anthropic path, Opus 5.6 (2026-12-21). Thinking is always on and counts
+# toward max_tokens, so the old 4096 cap would truncate turns. 8000 keeps one
+# turn inside the tier-1 Opus output-tokens/min allowance (8k); raise to
+# 16000 once the org is tier 2+. A turn that still hits the cap fails the run
+# instead of executing a possibly-truncated tool call.
+LLM_MAX_OUTPUT_TOKENS = 8000
+
+# Effort is Opus 5.6's thinking-depth dial (API default "medium"). Money decisions and the weekly post-mortem get "high";
+# premarket stays at "medium" because it's the heaviest routine and the one
+# that runs into rate limits; close only logs P/L.
+LLM_EFFORT_BY_ROUTINE = {
+    "premarket": "medium",
+    "execute": "high",
+    "midday": "medium",
+    "close": "low",
+    "weekly_review": "high",
+}
+
 # Tighter iteration cap for premarket only — that routine is the heaviest
 # (web_search + multiple news/signals fetches) and most prone to running
 # itself into the rate limit. Other routines stick with LLM_MAX_TOOL_ITERATIONS.
@@ -364,6 +477,19 @@ LLM_PREMARKET_MAX_ITERATIONS = 12  # was 20 (default)
 LLM_RATE_LIMIT_BACKOFF_BASE = 8    # seconds; sleep = base * 2**attempt
 LLM_RATE_LIMIT_BACKOFF_MAX  = 90   # cap (seconds)
 LLM_RATE_LIMIT_RETRIES      = 3
+
+# Dashboard chat agent — tool-loop ceiling per user message and the
+# read-timeout for one Ollama turn (a cold 27B load can take ~30s before
+# the first token; a long think + tool turn can run minutes).
+CHAT_MAX_STEPS = 12
+CHAT_TURN_TIMEOUT_SECONDS = 600
+CHAT_FETCH_PAGE_MAX_CHARS = 6000
+# Context budget. One tool result is capped (memory files keep their tail),
+# and once the transcript passes the budget the oldest tool outputs are
+# stubbed so the window never fills: 60k chars ≈ 15k tokens, leaving the
+# ~5k fixed overhead plus generation/thinking headroom inside a 32k window.
+CHAT_TOOL_RESULT_MAX_CHARS = 8_000
+CHAT_TRANSCRIPT_MAX_CHARS = 60_000
 
 # Signal weights (see plan's composite_score formula)
 WEIGHT_NEWS = 0.35

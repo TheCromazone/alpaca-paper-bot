@@ -22,6 +22,7 @@
  * routed through a timezone, so a session date always renders as itself.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useReveal } from "@/components/motion/settings";
 
 const MINUS = "−";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -645,6 +646,18 @@ export function TimeSeriesChart({
   }, [onHover]);
 
   const empty = n < 2 || !dom;
+
+  // Draw-on at first paint and on a range / symbol change — not on refetch
+  // or resize. The key moves with the window start, the series identity and
+  // the first value (a symbol switch on a same-window chart).
+  const drawKey = useMemo(() => {
+    if (n < 2) return null;
+    const first = (d: (number | null | undefined)[]) => d.find(finite) ?? "";
+    return `${dates[0]}|${series.map((s) => `${s.id}:${s.label}:${first(s.data)}`).join(",")}`;
+  }, [n, dates, series]);
+  const live = geo && paths ? drawKey : null;
+  const seriesRef = useReveal<SVGGElement>(live);
+  const subRef = useReveal<SVGGElement>(live);
   const li = n - 1;
   const at = hover?.i ?? li;
 
@@ -898,21 +911,23 @@ export function TimeSeriesChart({
               })}
             </g>
 
-            {/* lead / lag band between two series */}
-            {paths.bandP && (
-              <g>
-                <path d={paths.bandP.belowA} fill={band?.up ?? "var(--up)"} fillOpacity={band?.opacity ?? 0.22} clipPath={`url(#ab${uid})`} />
-                <path d={paths.bandP.belowB} fill={band?.down ?? "var(--down)"} fillOpacity={band?.opacity ?? 0.22} clipPath={`url(#aa${uid})`} />
-              </g>
-            )}
+            <g ref={seriesRef}>
+              {/* lead / lag band between two series */}
+              {paths.bandP && (
+                <g>
+                  <path d={paths.bandP.belowA} fill={band?.up ?? "var(--up)"} fillOpacity={band?.opacity ?? 0.22} clipPath={`url(#ab${uid})`} />
+                  <path d={paths.bandP.belowB} fill={band?.down ?? "var(--down)"} fillOpacity={band?.opacity ?? 0.22} clipPath={`url(#aa${uid})`} />
+                </g>
+              )}
 
-            {/* series */}
-            {paths.lines.map(({ s, d, area }, k) => (
-              <g key={s.id}>
-                {area && <path d={area} fill={`url(#a${uid}${k})`} />}
-                <path d={d} fill="none" stroke={s.color} strokeWidth={s.width ?? 1.4} strokeDasharray={s.dash} strokeLinejoin="round" strokeLinecap="round" />
-              </g>
-            ))}
+              {/* series */}
+              {paths.lines.map(({ s, d, area }, k) => (
+                <g key={s.id}>
+                  {area && <path d={area} fill={`url(#a${uid}${k})`} />}
+                  <path d={d} fill="none" stroke={s.color} strokeWidth={s.width ?? 1.4} strokeDasharray={s.dash} strokeLinejoin="round" strokeLinecap="round" />
+                </g>
+              ))}
+            </g>
 
             {/* trade lane: buys above the midline, sells below, count inside */}
             {geo.laneH > 0 && (
@@ -1010,7 +1025,7 @@ export function TimeSeriesChart({
               if (s.tag === false) return null;
               const i = lastIdx(s.data);
               if (i < 0) return null;
-              return <circle key={`ld${s.id}`} cx={geo.x(i)} cy={geo.y(s.data[i] as number)} r={2.2} fill={s.color} />;
+              return <circle key={`ld${s.id}`} cx={geo.x(i)} cy={geo.y(s.data[i] as number)} r={2.2} fill={s.color} style={{ filter: `drop-shadow(0 0 3px ${s.color})` }} />;
             })}
 
             {/* extremes */}
@@ -1087,8 +1102,10 @@ export function TimeSeriesChart({
                     ))}
                   </g>
                 )}
-                {paths.subP.area && <path d={paths.subP.area} fill={`url(#s${uid})`} />}
-                {paths.subP.d && <path d={paths.subP.d} fill="none" stroke={sub.color ?? "var(--down)"} strokeWidth={1.1} strokeLinejoin="round" />}
+                <g ref={subRef}>
+                  {paths.subP.area && <path d={paths.subP.area} fill={`url(#s${uid})`} />}
+                  {paths.subP.d && <path d={paths.subP.d} fill="none" stroke={sub.color ?? "var(--down)"} strokeWidth={1.1} strokeLinejoin="round" />}
+                </g>
                 <g fontSize={10} fill="var(--ink-3)">
                   {subGeo.ticks.map((t) => {
                     const yy = subGeo.y(t);
@@ -1128,6 +1145,8 @@ export function TimeSeriesChart({
             {/* crosshair */}
             {hover && (
               <g pointerEvents="none">
+                {/* soft amber glow behind the hairline (static: carries focus, not motion) */}
+                <line x1={geo.x(hover.i)} x2={geo.x(hover.i)} y1={geo.mainTop} y2={geo.dateY} stroke="var(--amber)" strokeOpacity={0.1} strokeWidth={7} />
                 <line
                   x1={Math.round(geo.x(hover.i)) + 0.5}
                   x2={Math.round(geo.x(hover.i)) + 0.5}
@@ -1157,7 +1176,7 @@ export function TimeSeriesChart({
                 {series.map((s) => {
                   const v = s.data[hover.i];
                   if (!finite(v)) return null;
-                  return <circle key={s.id} cx={geo.x(hover.i)} cy={geo.y(v)} r={3} fill="var(--bg)" stroke={s.color} strokeWidth={1.5} />;
+                  return <circle key={s.id} cx={geo.x(hover.i)} cy={geo.y(v)} r={3} fill="var(--bg)" stroke={s.color} strokeWidth={1.5} style={{ filter: `drop-shadow(0 0 4px ${s.color})` }} />;
                 })}
                 {sub && subGeo && finite(sub.data[hover.i]) && sub.kind !== "bars" && (
                   <circle cx={geo.x(hover.i)} cy={subGeo.y(sub.data[hover.i] as number)} r={2.5} fill="var(--bg)" stroke={sub.color ?? "var(--down)"} strokeWidth={1.25} />
@@ -1191,6 +1210,14 @@ export function TimeSeriesChart({
               onPointerLeave={onLeave}
             />
           </svg>
+
+          {/* live heads: an HTML ring per series end (compositor-only pulse, FULL only) */}
+          {series.map((s) => {
+            if (s.tag === false) return null;
+            const i = lastIdx(s.data);
+            if (i < 0) return null;
+            return <span key={`lh${s.id}`} className="live-head lg" style={{ left: geo.x(i), top: geo.y(s.data[i] as number), color: s.color }} aria-hidden="true" />;
+          })}
 
           {/* key (markers / shading) — in the main pane, top-left */}
           {keys.length > 0 && (

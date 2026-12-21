@@ -23,10 +23,43 @@ from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import asc, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy import asc, desc, or_, select
+from sqlalchemy.orm import Session, selectinload
 
 from bot.db import PortfolioSnapshot, Signal, Trade
+
+
+def despike_equity(rows: list) -> list:
+    """Drop transient equity glitches from a snapshot series.
+
+    Jul-7-2026: Alpaca's account endpoint reported cash-only equity
+    (~$34.6k vs ~$54.5k real) for ~5 hours before recovering — the sync job
+    faithfully wrote the garbage. With 5%-position caps a real ±20% move in
+    one 15-min sync interval is impossible, so: a run that deviates >20%
+    from the last accepted level AND later returns to within 10% of it is a
+    data glitch and gets dropped. A move that never comes back is treated as
+    real and kept. Raw rows stay untouched in the DB. Shared by the API's
+    ``/portfolio/history`` and the chat agent's equity tools."""
+    out: list = []
+    last_good: float | None = None
+    i, n = 0, len(rows)
+    while i < n:
+        eq = rows[i].equity
+        if last_good is None or not last_good or abs(eq / last_good - 1) <= 0.20:
+            out.append(rows[i])
+            last_good = eq
+            i += 1
+            continue
+        j = i
+        while j < n and abs(rows[j].equity / last_good - 1) > 0.10:
+            j += 1
+        if j < n:
+            i = j  # glitch run — skip it entirely
+        else:
+            out.append(rows[i])  # sustained move — real, keep
+            last_good = eq
+            i += 1
+    return out
 
 
 def _aware(dt: datetime | None) -> datetime | None:
@@ -45,14 +78,14 @@ def benchmark_since_inception(
     and ``alpha_pct`` (bot − spy, in percentage points). ``available`` is False
     when there aren't yet two snapshots to compare.
     """
-    q = select(PortfolioSnapshot).order_by(asc(PortfolioSnapshot.at))
+    q = select(PortfolioSnapshot)
     if since is not None:
         q = q.where(PortfolioSnapshot.at >= since)
-    rows = session.scalars(q).all()
-    if len(rows) < 2:
+    first = session.scalars(q.order_by(asc(PortfolioSnapshot.at)).limit(1)).first()
+    last = session.scalars(q.order_by(desc(PortfolioSnapshot.at)).limit(1)).first()
+    if first is None or first.id == last.id:
         return {"available": False, "note": "need ≥2 snapshots to compute a return"}
 
-    first, last = rows[0], rows[-1]
     bot_return_pct = (
         (last.equity / first.equity - 1.0) * 100.0 if first.equity else 0.0
     )
@@ -75,6 +108,133 @@ def benchmark_since_inception(
     }
 
 
+def risk_stats(equity: list[float], spy: list[float]) -> dict[str, Any]:
+    """Risk-adjusted scorecard vs SPY from aligned daily closes (oldest
+    first). Metric set from ai-hedge-fund / Vibe-Trading backtest metrics:
+    Sharpe & Sortino (rf = 0, √252), max drawdown, Calmar, CAPM beta and
+    annualized alpha, tracking error and information ratio. Pure."""
+    import math
+    n = min(len(equity), len(spy))
+    if n < 21:
+        return {"available": False, "note": f"need ≥21 daily closes, have {n}"}
+    rb = [equity[i] / equity[i - 1] - 1 for i in range(1, n)]
+    rm = [spy[i] / spy[i - 1] - 1 for i in range(1, n)]
+    k = len(rb)
+    mean = lambda xs: sum(xs) / len(xs)  # noqa: E731
+    mb, mm = mean(rb), mean(rm)
+    sd = lambda xs, m: math.sqrt(sum((x - m) ** 2 for x in xs) / (len(xs) - 1))  # noqa: E731
+    sb = sd(rb, mb)
+    down = math.sqrt(mean([min(x, 0.0) ** 2 for x in rb]))
+    var_m = sd(rm, mm) ** 2
+    beta = (sum((a - mb) * (b - mm) for a, b in zip(rb, rm)) / (k - 1)) / var_m if var_m else None
+    active = [a - b for a, b in zip(rb, rm)]
+    te = sd(active, mean(active))
+    peak, mdd, mdd_i = equity[0], 0.0, 0
+    for i, e in enumerate(equity[:n]):
+        peak = max(peak, e)
+        if peak and e / peak - 1 < mdd:
+            mdd, mdd_i = e / peak - 1, i
+    total_b, total_m = equity[n - 1] / equity[0] - 1, spy[n - 1] / spy[0] - 1
+    ann_b = (1 + total_b) ** (252 / k) - 1
+    r4 = lambda v: None if v is None else round(v, 4)  # noqa: E731
+    return {
+        "available": True, "days": k,
+        "total_return": r4(total_b), "spy_total_return": r4(total_m),
+        "excess_return": r4(total_b - total_m), "ann_return": r4(ann_b),
+        "ann_vol": r4(sb * math.sqrt(252)),
+        "sharpe": r4(mb / sb * math.sqrt(252)) if sb else None,
+        "sortino": r4(mb / down * math.sqrt(252)) if down else None,
+        "max_drawdown": r4(mdd), "max_drawdown_index": mdd_i,
+        "calmar": r4(ann_b / abs(mdd)) if mdd else None,
+        "beta": r4(beta),
+        "alpha_ann": r4((mb - beta * mm) * 252) if beta is not None else None,
+        "tracking_error": r4(te * math.sqrt(252)),
+        "information_ratio": r4(mean(active) / te * math.sqrt(252)) if te else None,
+    }
+
+
+def spy_bar_closes(session: Session) -> dict:
+    """{date: SPY's daily close} from price_history — the benchmark for every
+    finished session. Snapshots also carry a SPY mark, but until 2026-11-09 it
+    was an IEX quote midpoint: against these closes it was >0.25% off on 31 of
+    134 days (worst 3.75%, one-sided quotes around the bell), so SPY's daily
+    return was wrong by 0.5pp on average. That halved the measured beta
+    (0.22 vs 0.54 over 90d) and doubled the tracking error. Daily readers take
+    ``bars.get(day, snapshot_mark)``: the mark only stands in for a day whose
+    bar isn't in yet (today, before the 16:30 ET refresh)."""
+    from bot.db import PriceHistory
+    return {
+        td.date(): float(c)
+        for td, c in session.execute(
+            select(PriceHistory.trade_date, PriceHistory.close).where(PriceHistory.ticker == "SPY")
+        ) if c
+    }
+
+
+def buys_by_day(session: Session, since: datetime) -> dict[tuple, tuple[float, float]]:
+    """{(ticker, New York date): (shares, average fill)} for real filled buys."""
+    from zoneinfo import ZoneInfo
+    ny, tot = ZoneInfo("America/New_York"), defaultdict(lambda: [0.0, 0.0])
+    for t, at, qty, price in session.execute(
+        select(Trade.ticker, Trade.filled_at, Trade.qty, Trade.price)
+        .where(Trade.side == "buy", Trade.status == "filled", Trade.dry_run.is_(False), Trade.filled_at >= since)
+    ):
+        lot = tot[t, _aware(at).astimezone(ny).date()]
+        lot[0] += qty
+        lot[1] += qty * price
+    return {k: (q, cost / q) for k, (q, cost) in tot.items() if q > 0}
+
+
+def bought_today(session: Session) -> dict[str, dict[str, float]]:
+    """Today's (New York) buy fills per ticker, for the dashboard's day P&L."""
+    from zoneinfo import ZoneInfo
+    now = datetime.now(timezone.utc)
+    today = now.astimezone(ZoneInfo("America/New_York")).date()
+    return {t: {"qty": q, "avg": avg} for (t, d), (q, avg) in buys_by_day(session, now - timedelta(days=2)).items()
+            if d == today}
+
+
+def day_pnl(qty: float, price: float, prev_close: float, bought: tuple[float, float] | None = None) -> float:
+    """A position's P&L for the session. Shares held overnight move from the
+    prior close, shares bought that day from their fill. Pricing all of them
+    from the prior close overstated 2026-12-21 by $44 (19.25 SPY bought at
+    729.58 against a 727.31 close), so PORT read +$188 and equity +$143."""
+    q, fill = bought or (0.0, prev_close)
+    return (price - prev_close) * qty - (fill - prev_close) * min(q, qty)
+
+
+def daily_equity_vs_spy(session: Session, *, days: int | None = None,
+                        since: datetime | None = None) -> list[tuple]:
+    """[(ny_date, equity, spy_close)] — the last despiked snapshot of each New
+    York weekday, benchmarked on SPY's daily close (``spy_bar_closes``)."""
+    from zoneinfo import ZoneInfo
+    bars = spy_bar_closes(session)
+    q = select(PortfolioSnapshot).order_by(asc(PortfolioSnapshot.at))
+    if days:
+        q = q.where(PortfolioSnapshot.at >= datetime.now(timezone.utc) - timedelta(days=days))
+    if since:
+        q = q.where(PortfolioSnapshot.at >= since)
+    by_day: dict = {}
+    ny = ZoneInfo("America/New_York")
+    for r in despike_equity(session.scalars(q).all()):
+        d = _aware(r.at).astimezone(ny).date()
+        mark = bars.get(d) or r.spy_close
+        if mark and r.equity and d.weekday() < 5:  # weekend rows would dilute vol
+            by_day[d] = (r.equity, mark)
+    return [(d, e, m) for d, (e, m) in sorted(by_day.items())]
+
+
+def risk_adjusted(session: Session, *, days: int | None = None,
+                  since: datetime | None = None) -> dict[str, Any]:
+    """``risk_stats`` over the account's daily equity vs SPY."""
+    rows = daily_equity_vs_spy(session, days=days, since=since)
+    out = risk_stats([e for _, e, _ in rows], [m for _, _, m in rows])
+    if out.get("available"):
+        out["since"] = rows[0][0].isoformat()
+        out["max_drawdown_date"] = rows[out.pop("max_drawdown_index")][0].isoformat()
+    return out
+
+
 def _fifo_closed_lots(
     session: Session, *, since: datetime | None = None
 ) -> list[dict[str, Any]]:
@@ -90,6 +250,7 @@ def _fifo_closed_lots(
     # reconciler hasn't seen yet remain 'submitted' and still count, as before.
     q = (
         select(Trade)
+        .options(selectinload(Trade.decisions))  # else one query per trade
         .where(Trade.dry_run == False)  # noqa: E712 — SQLAlchemy comparison
         .where(or_(Trade.status.is_(None),
                    Trade.status.notin_(("canceled", "rejected"))))
@@ -207,19 +368,19 @@ def signal_attribution(
     stronger.
     """
     closed = _fifo_closed_lots(session, since=since)
+    signals: dict[str, list[tuple[datetime, str]]] = defaultdict(list)
+    for ticker, kind, as_of in session.execute(
+        select(Signal.ticker, Signal.kind, Signal.as_of)
+        .where(Signal.ticker.in_({lot["ticker"] for lot in closed}))
+    ):
+        if kind and as_of:
+            signals[ticker].append((_aware(as_of), kind))
+    window = timedelta(days=lookback_days)
     buckets: dict[str, dict[str, Any]] = {}
     for lot in closed:
         entry_dt = lot.get("_entry_dt")
-        kinds: set[str] = set()
-        if entry_dt is not None:
-            rows = session.execute(
-                select(Signal.kind)
-                .where(Signal.ticker == lot["ticker"])
-                .where(Signal.as_of >= entry_dt - timedelta(days=lookback_days))
-                .where(Signal.as_of <= entry_dt)
-                .distinct()
-            ).scalars().all()
-            kinds = {k for k in rows if k}
+        kinds = {kind for as_of, kind in signals[lot["ticker"]]
+                 if entry_dt is not None and entry_dt - window <= as_of <= entry_dt}
         for kind in kinds or {"unattributed"}:
             b = buckets.setdefault(kind, {"lots": 0, "wins": 0, "pnl": 0.0})
             b["lots"] += 1

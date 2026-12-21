@@ -6,10 +6,11 @@
  * the same ladder for the technical levels instead.
  */
 import type { CSSProperties } from "react";
-import type { SecurityResp } from "@/lib/api";
+import { positionDayPnl, type SecurityResp } from "@/lib/api";
 import type { Enforcement } from "./enforcement";
 import { fmtChg, fmtNum, fmtPx, fmtSignedUSD, tone } from "@/lib/format";
 import { Bar, Panel, useNow } from "../ui";
+import { useCaps } from "../useCaps";
 import { etDate, fmtD } from "./util";
 import s from "./security.module.css";
 
@@ -181,6 +182,7 @@ export function PositionPanel({
   style?: CSSProperties;
 }) {
   const now = useNow(60_000);
+  const caps = useCaps();
   const px = last ?? pos.market_price;
   const days = pos.opened_at && now ? Math.floor((now - new Date(pos.opened_at).getTime()) / 86_400_000) : null;
   const basis = pos.qty * pos.avg_cost;
@@ -188,9 +190,9 @@ export function PositionPanel({
   const covers = fb != null && Math.abs(fb.qty - pos.qty) < 0.005;
   const dAvg = covers ? pos.avg_cost - fb!.avg : null;
   const fromPeak = pos.peak_price ? px / pos.peak_price - 1 : null;
-  const dayPnl = prev != null && last != null ? pos.qty * (last - prev) : null;
+  const dayPnl = prev != null && last != null ? positionDayPnl(pos.qty, last, prev, pos.bought_today) : null;
   const dayPct = prev ? (last ?? px) / prev - 1 : null;
-  // R-multiple: open P&L per share ÷ the initial risk the bot accepted (avg cost → −7% cut).
+  // R-multiple: open P&L per share ÷ the initial risk the bot accepted (avg cost → the midday cut).
   const riskPs = pos.avg_cost - pos.midday_cut_price;
   const rMult = riskPs > 0 ? (px - pos.avg_cost) / riskPs : null;
   const signColor = (v: number | null | undefined) => `var(--${tone(v) === "flat" ? "ink" : tone(v)})`;
@@ -225,7 +227,7 @@ export function PositionPanel({
             {!enf.stop.armed && !enf.cut.armed && " · "}
             {!enf.cut.armed && (
               <>
-                <b>−7% cut</b> ({enf.cut.why.join("; ")})
+                <b>−{Math.round(caps.cut * 100)}% cut</b> ({enf.cut.why.join("; ")})
               </>
             )}
             {" — "}a breach of {!enf.stop.armed && !enf.cut.armed ? "either level" : "it"} will not be sold.
@@ -267,9 +269,9 @@ export function PositionPanel({
         <div className={s.kvCell}>
           <span className="label">Mkt value</span>
           <span className={s.kvV}>${fmtNum(pos.market_value, 0)}</span>
-          <span className={s.kvSub} style={{ display: "flex", alignItems: "center", gap: 5 }} title="Share of equity; bar to 10%, yellow tick = 5% entry cap">
+          <span className={s.kvSub} style={{ display: "flex", alignItems: "center", gap: 5 }} title={`Share of equity; bar to ${(caps.pos * 200).toFixed(0)}%, yellow tick = ${(caps.pos * 100).toFixed(1)}% entry cap`}>
             {pos.weight != null ? `${(pos.weight * 100).toFixed(2)}%` : "—"}
-            <Bar value={pos.weight ?? 0} max={0.1} cap={0.05} width={34} height={4} color={(pos.weight ?? 0) > 0.05 ? "var(--warn)" : "var(--blue)"} />
+            <Bar value={pos.weight ?? 0} max={caps.pos * 2} cap={caps.pos} width={34} height={4} color={(pos.weight ?? 0) > caps.pos ? "var(--warn)" : "var(--blue)"} />
           </span>
         </div>
         <div className={s.kvCell}>
@@ -291,7 +293,7 @@ export function PositionPanel({
         </div>
         <div
           className={s.kvCell}
-          title={`R-multiple = (last − avg cost) ÷ (avg cost − −7% cut). 1R = the $${fmtNum(riskPs, 2)}/sh the bot risked at entry ($${fmtNum(riskPs * pos.qty, 0)} on this position).`}
+          title={`R-multiple = (last − avg cost) ÷ (avg cost − midday cut). 1R = the $${fmtNum(riskPs, 2)}/sh the bot risked at entry ($${fmtNum(riskPs * pos.qty, 0)} on this position).`}
         >
           <span className="label">R multiple</span>
           <span className={s.kvV} style={{ color: signColor(rMult) }}>
@@ -299,7 +301,7 @@ export function PositionPanel({
           </span>
           <span className={s.kvSub}>1R = ${fmtNum(riskPs * pos.qty, 0)}</span>
         </div>
-        <div className={s.kvCell} title="Last close vs the highest close since entry — the 10% trail ratchets off this peak">
+        <div className={s.kvCell} title="Last close vs the highest close since entry — the trailing stop ratchets off this peak">
           <span className="label">From peak</span>
           <span className={s.kvV} style={{ color: signColor(fromPeak) }}>{fmtChg(fromPeak, 1)}</span>
           <span className={s.kvSub}>peak {fmtPx(pos.peak_price)}</span>
@@ -334,7 +336,7 @@ export function PositionPanel({
       <Guard
         name="Midday cut"
         price={pos.midday_cut_price}
-        note={`−7% from avg cost · ${enf.cut.armed ? "13:00 ET midday routine sells" : "only the 13:00 ET midday routine sells — off"}`}
+        note={`−${Math.round(caps.cut * 100)}% from avg cost · ${enf.cut.armed ? "13:00 ET midday routine sells" : "only the 13:00 ET midday routine sells — off"}`}
         dist={pos.midday_cut_distance}
         armed={enf.cut.armed}
       />

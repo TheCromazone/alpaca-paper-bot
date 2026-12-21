@@ -26,6 +26,7 @@ from typing import Optional
 
 from loguru import logger
 
+from bot import control, events
 from bot.alpaca_client import AlpacaClient, cancel_and_wait, remaining_qty
 from bot.config import settings
 from bot.db import Decision, Position, SessionLocal, Trade
@@ -217,6 +218,8 @@ def manual_trade(
             status=status,
             alpaca_order_id=order_id,
             dry_run=settings.dry_run,
+            # The Desk tags its own; the dashboard ticket is "user".
+            sleeve="desk" if control.current_source() == "desk" else "user",
         )
         s.add(trade)
         s.flush()
@@ -233,6 +236,12 @@ def manual_trade(
         )
         trade_id = trade.id
 
+    events.record(
+        "order", control.current_source() or "user",
+        f"MANUAL {side.upper()} {symbol} ${notional:,.0f}" + (" (dry run)" if settings.dry_run else ""),
+        symbol=symbol, detail=note or None, severity=1, ref=trade_id,
+        payload={"order_id": order_id, "qty": qty, "est_price": mid, "status": status},
+    )
     memory.append(
         "trade_log",
         f"- {now_iso} | MANUAL {side.upper():4s} {symbol:6s} qty={qty:>10.4f} "

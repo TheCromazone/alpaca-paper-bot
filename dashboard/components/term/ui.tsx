@@ -6,6 +6,7 @@
  */
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { fmtAge, fmtChg, tone } from "@/lib/format";
+import { canAnimate, useMotion, useReveal } from "@/components/motion/settings";
 
 // ── Panel ────────────────────────────────────────────────────────────────
 
@@ -41,6 +42,14 @@ export function Panel({
   children: ReactNode;
   testId?: string;
 }) {
+  // Fresh data landed (the `live` stamp moved): one amber sweep along the
+  // header rule. First data in doesn't sweep — the entrance covers that.
+  const [seen, setSeen] = useState(live);
+  const [sweeps, setSweeps] = useState(0);
+  if (live !== seen) {
+    setSeen(live);
+    if (seen && live) setSweeps((n) => n + 1);
+  }
   return (
     <section id={id} className={`panel ${className}`} style={style} data-testid={testId}>
       <header className="panel-head">
@@ -51,6 +60,7 @@ export function Panel({
           {actions}
           {live !== undefined && <LiveAge at={live} />}
         </div>
+        {sweeps > 0 && <span key={sweeps} className="panel-sweep" aria-hidden="true" />}
       </header>
       <div className={`panel-body${flush ? " flush" : ""}${scroll ? " scroll" : ""}`} style={bodyStyle}>
         {children}
@@ -118,23 +128,95 @@ export function Chg({ value, digits = 2, className = "", style }: { value: numbe
   );
 }
 
+// rgb of --up / --down (globals.css) — WAAPI keyframes need literal colors
+const FLASH_RGB = { up: "32, 212, 123", down: "255, 79, 79" };
+
 /**
  * Wraps a value and flashes green/red when it changes between renders —
- * the "tick" feel of a live terminal.
+ * the "tick" feel of a live terminal. Two-phase (AG Grid): ~450 ms at full
+ * flash, ~900 ms fade. `glow` adds a matching text glow for hero numbers.
+ * A repeat tick restarts the flash. Runs under FULL and CALM.
  */
-export function Flash({ value, children, className = "" }: { value: number | null | undefined; children: ReactNode; className?: string }) {
+export function Flash({ value, children, className = "", glow = false }: { value: number | null | undefined; children: ReactNode; className?: string; glow?: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
   const prev = useRef(value);
-  const [cls, setCls] = useState("");
   useEffect(() => {
-    if (prev.current != null && value != null && value !== prev.current) {
-      setCls(value > prev.current ? "flash-up" : "flash-down");
-      const t = setTimeout(() => setCls(""), 1200);
-      prev.current = value;
-      return () => clearTimeout(t);
-    }
+    const was = prev.current;
     prev.current = value;
-  }, [value]);
-  return <span className={`${className} ${cls}`}>{children}</span>;
+    const el = ref.current;
+    if (!el || was == null || value == null || value === was || !canAnimate("calm")) return;
+    const c = FLASH_RGB[value > was ? "up" : "down"];
+    const on = { backgroundColor: `rgba(${c}, 0.28)`, ...(glow ? { textShadow: `0 0 12px rgba(${c}, 0.6)` } : {}) };
+    const off = { backgroundColor: `rgba(${c}, 0)`, ...(glow ? { textShadow: `0 0 12px rgba(${c}, 0)` } : {}) };
+    el.animate([{ ...on, offset: 0 }, { ...on, offset: 0.33, easing: "ease-out" }, { ...off, offset: 1 }], { duration: 1350 });
+  }, [value, glow]);
+  return (
+    <span ref={ref} className={className}>
+      {children}
+    </span>
+  );
+}
+
+/**
+ * Odometer number: each digit is a column that rolls to its new value —
+ * up when the value rose, down when it fell. `format` makes the exact text
+ * (tabular mono, U+2212 minus — whatever the caller's formatter says); the
+ * real characters stay in the DOM (innerText, copy, screen readers), the
+ * rolling columns are CSS-drawn on top and only shown mid-roll. Static text
+ * when motion is off and during SSR/hydration.
+ */
+export function RollingNumber({
+  value,
+  format,
+  fallback = "—",
+  className = "",
+  style,
+}: {
+  value: number | null | undefined;
+  format: (v: number) => string;
+  fallback?: string;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const motion = useMotion();
+  const [prev, setPrev] = useState(value);
+  const [dir, setDir] = useState<1 | -1>(1);
+  if (value !== prev) {
+    setPrev(value);
+    if (value != null && prev != null) setDir(value >= prev ? 1 : -1);
+  }
+  const text = value == null || !Number.isFinite(value) ? fallback : format(value);
+  if (motion === "off") return <span className={className} style={style}>{text}</span>;
+  const chars = [...text];
+  return (
+    <span className={`rn ${className}`} style={style}>
+      {chars.map((ch, i) => {
+        const k = chars.length - i; // keyed from the right: units stay units
+        return ch >= "0" && ch <= "9" ? <RollDigit key={k} d={+ch} dir={dir} /> : <span key={`c${k}`}>{ch}</span>;
+      })}
+    </span>
+  );
+}
+
+/** One odometer column: 30 cells (0–9 ×3), rests in the middle block, rolls
+ *  by the shortest path in the value's direction, then snaps back home. */
+function RollDigit({ d, dir }: { d: number; dir: 1 | -1 }) {
+  const [s, setS] = useState({ d, p: 10 + d, rolling: false });
+  if (s.d !== d) {
+    const base = s.p >= 10 && s.p <= 19 ? s.p : 10 + s.d;
+    setS({ d, p: base + (dir > 0 ? (d - s.d + 10) % 10 : -((s.d - d + 10) % 10)), rolling: true });
+  }
+  return (
+    <span className="rn-d" data-roll={s.rolling ? "1" : undefined}>
+      <span className="rn-ph">{d}</span>
+      <span
+        className="rn-col"
+        aria-hidden="true"
+        style={{ transform: `translateY(${(-s.p * 100) / 30}%)` }}
+        onTransitionEnd={() => setS((x) => ({ ...x, p: 10 + x.d, rolling: false }))}
+      />
+    </span>
+  );
 }
 
 // ── Micro charts ─────────────────────────────────────────────────────────
@@ -160,6 +242,8 @@ export function Spark({
 }) {
   const gid = useId().replace(/:/g, "");
   const pts = data.filter((v): v is number => v != null && Number.isFinite(v));
+  // draw-on at mount and when the shape changes (length / direction), not on every tick
+  const svgRef = useReveal<SVGSVGElement>(pts.length < 2 ? null : `${pts.length}${pts[pts.length - 1] >= pts[0] ? "u" : "d"}`);
   if (pts.length < 2) return <svg width={width} height={height} aria-hidden="true" />;
   const all = baseline != null ? [...pts, baseline] : pts;
   const min = Math.min(...all);
@@ -169,25 +253,32 @@ export function Spark({
   const y = (v: number) => height - 2 - ((v - min) / span) * (height - 4);
   const d = pts.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
   const c = color ?? (pts[pts.length - 1] >= pts[0] ? "var(--up)" : "var(--down)");
+  const hx = x(pts.length - 1);
+  const hy = y(pts[pts.length - 1]);
+  // Live head: an HTML ring over the last point (compositor-only pulse, FULL only).
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" style={{ display: "block", overflow: "visible" }}>
-      {fill && (
-        <>
-          <defs>
-            <linearGradient id={`g${gid}`} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor={c} stopOpacity={0.22} />
-              <stop offset="100%" stopColor={c} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <path d={`${d}L${x(pts.length - 1).toFixed(1)},${height}L${x(0).toFixed(1)},${height}Z`} fill={`url(#g${gid})`} />
-        </>
-      )}
-      {baseline != null && (
-        <line x1={0} x2={width} y1={y(baseline)} y2={y(baseline)} stroke="var(--ink-3)" strokeWidth={0.75} strokeDasharray="2 2" />
-      )}
-      <path d={d} fill="none" stroke={c} strokeWidth={strokeWidth} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={x(pts.length - 1)} cy={y(pts[pts.length - 1])} r={1.6} fill={c} />
-    </svg>
+    <span className="spark" style={{ width, height }}>
+      <svg ref={svgRef} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true" style={{ display: "block", overflow: "visible" }}>
+        {fill && (
+          <>
+            <defs>
+              <linearGradient id={`g${gid}`} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor={c} stopOpacity={0.22} />
+                <stop offset="100%" stopColor={c} stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <path d={`${d}L${x(pts.length - 1).toFixed(1)},${height}L${x(0).toFixed(1)},${height}Z`} fill={`url(#g${gid})`} />
+          </>
+        )}
+        {baseline != null && (
+          <line x1={0} x2={width} y1={y(baseline)} y2={y(baseline)} stroke="var(--ink-3)" strokeWidth={0.75} strokeDasharray="2 2" />
+        )}
+        <path d={d} fill="none" stroke={c} strokeWidth={strokeWidth} strokeLinejoin="round" strokeLinecap="round" />
+        <circle cx={hx} cy={hy} r={1.6} fill={c} />
+      </svg>
+      {/* phase scattered per instance so a column of sparks never blinks in unison */}
+      <span className="live-head" style={{ left: hx, top: hy, color: c, "--ph": `${([...gid].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 26) / 10}s` } as CSSProperties} aria-hidden="true" />
+    </span>
   );
 }
 

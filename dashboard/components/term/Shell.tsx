@@ -9,9 +9,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { API_BASE, api, term, type UniverseRow } from "@/lib/api";
+import { API_BASE, LIVE_POLL_MS, api, priceStamp, term, type UniverseRow } from "@/lib/api";
 import { fmtAge, fmtChg, fmtClock, fmtPx, tone } from "@/lib/format";
 import { BOT_STALE_MS, marketSession, useNow } from "./ui";
+import { AgentSettings, PauseSwitch, PendingChip } from "@/components/agent/Chrome";
+import { useAgentState } from "@/components/agent/shared";
 
 export const FUNCTIONS = [
   { key: "1", code: "LP", label: "Launchpad", href: "/", alias: ["HOME", "LP", "LAUNCHPAD"] },
@@ -21,6 +23,15 @@ export const FUNCTIONS = [
   { key: "5", code: "FLOW", label: "Insider flow", href: "/signals", alias: ["FLOW", "SIGNALS", "INSIDER", "PTR", "13F"] },
   { key: "6", code: "BOT", label: "The machine", href: "/bot", alias: ["BOT", "ASKB", "LLM", "ROUTINES", "MACHINE"] },
   { key: "7", code: "RISK", label: "Risk", href: "/risk", alias: ["RISK", "MARS", "VAR", "GUARDS"] },
+  {
+    key: "8",
+    code: "AGNT",
+    label: "Agent",
+    href: "/agent",
+    alias: ["AGNT", "AGENT", "ALRT", "ALERTS", "LOOP", "LOOPS", "QUEUE", "APPR", "APPROVE", "ACTV", "PAUSE", "CTRL"],
+  },
+  { key: "9", code: "INTL", label: "Intel", href: "/intel", alias: ["INTL", "INTEL", "DGST", "DIGEST", "ATTR", "DRFT", "DRIFT", "CAL", "EVTS", "EQS", "SCREEN"] },
+  { key: "0", code: "LAB", label: "Lab", href: "/lab", alias: ["LAB", "RPLY", "REPLAY", "BTST", "BACKTEST", "SLV", "SLEEVES"] },
 ] as const;
 
 const SEC_FUNCS = ["GP", "DES", "CN", "EVTS", "FLOW"] as const;
@@ -87,7 +98,7 @@ function CommandLine() {
     [items, sel, router],
   );
 
-  // Global hotkeys: "/" focuses the command line; Alt+1..7 jump to functions.
+  // Global hotkeys: "/" focuses the command line; Alt+1..9, Alt+0 jump to functions.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -98,7 +109,7 @@ function CommandLine() {
         return;
       }
       // Match the physical key (e.code): on macOS Option+2 yields e.key "™".
-      const digit = /^Digit([1-7])$/.exec(e.code)?.[1];
+      const digit = /^Digit([0-9])$/.exec(e.code)?.[1];
       if (e.altKey && digit) {
         const f = FUNCTIONS.find((x) => x.key === digit);
         if (f) {
@@ -172,7 +183,7 @@ function CommandLine() {
             </div>
           ))}
           <div className="label" style={{ padding: "5px 10px", color: "var(--ink-4)" }}>
-            ↑↓ select · enter go · esc clear · alt+1–7 functions
+            ↑↓ select · enter go · esc clear · alt+1–9, 0 functions
           </div>
         </div>
       )}
@@ -258,6 +269,12 @@ export function TopBar() {
       <Session />
       <Clocks />
       <Heartbeat />
+      {/* Agent control: approvals waiting, the kill switch, alert/sound/motion settings. */}
+      <div className="top-cell" style={{ gap: 6 }}>
+        <PendingChip />
+        <PauseSwitch />
+      </div>
+      <AgentSettings />
       <div className="top-cell">
         <span className="pill amber">Paper</span>
       </div>
@@ -289,13 +306,29 @@ export function FnBar() {
   );
 }
 
-/** What needs attention, from the brief: counts by severity plus the next
- * held-name earnings inside the blackout. Shares the Launchpad brief's query. */
+/** What needs attention: the agent first (PAUSED, approvals waiting), then
+ * the brief's counts by severity plus the next held-name earnings inside the
+ * blackout. Shares the Launchpad brief's query and the one /agent/state query. */
 function AlertSummary() {
   const { data } = useQuery({ queryKey: ["brief"], queryFn: term.brief, refetchInterval: 60_000 });
+  const { data: ag } = useAgentState();
   const now = useNow(60_000);
   const c = data?.counts;
-  if (!data || !c) return null;
+  const agentPills = (
+    <>
+      {ag?.paused && (
+        <Link href="/agent" className="pill alert" title="Agent PAUSED — routines and Loops place no orders" data-testid="fn-paused">
+          Paused
+        </Link>
+      )}
+      {!!ag?.pending && (
+        <Link href="/agent" className="pill alert" title="Orders waiting for your approval in QUEUE">
+          {ag.pending} to approve
+        </Link>
+      )}
+    </>
+  );
+  if (!data || !c) return ag?.paused || ag?.pending ? <span className="fn-alerts hide-md" aria-label="Alerts">{agentPills}</span> : null;
   const soon = data.items.find((i) => i.kind === "catalyst" && i.tone === "warn" && i.ticker);
   // Report days are market dates: whole days from today's date in New York.
   const soonDays = (() => {
@@ -307,8 +340,9 @@ function AlertSummary() {
   })();
   return (
     <span className="fn-alerts hide-md" aria-label="Alerts">
+      {agentPills}
       {c.breach > 0 && (
-        <Link href="/risk" className="pill alert" title="Positions through a stop or the −7% cut">
+        <Link href="/risk" className="pill alert" title="Positions through a stop or the midday cut">
           {c.breach} breached
         </Link>
       )}
@@ -443,13 +477,17 @@ function Tape({ items }: { items: TapeItem[] }) {
 }
 
 export function StatusBar() {
-  const { data: heat } = useQuery({ queryKey: ["heatmap"], queryFn: term.heatmap, refetchInterval: 60_000 });
+  const { data: heat } = useQuery({ queryKey: ["heatmap"], queryFn: term.heatmap, refetchInterval: LIVE_POLL_MS });
   const { data: regime } = useQuery({ queryKey: ["regime"], queryFn: api.regime, refetchInterval: 300_000, retry: false });
-  const { data: monitor } = useQuery({ queryKey: ["monitor"], queryFn: () => term.monitor(), refetchInterval: 60_000 });
+  const { data: monitor } = useQuery({ queryKey: ["monitor"], queryFn: () => term.monitor(), refetchInterval: LIVE_POLL_MS });
   const { ms, ok } = useApiLatency();
   const cells = (heat?.cells ?? []).filter((c) => c.chg_1d != null);
   const markets: TapeItem[] = useMemo(() => {
-    const byId = new Map((monitor?.macro ?? []).map((m) => [m.series_id, m]));
+    const byId = new Map<string, { last: number | null; chg_1d: number | null; spark: (number | null)[] }>(
+      (monitor?.macro ?? []).map((m) => [m.series_id, m]),
+    );
+    // The same-day VIX close every other panel shows; FRED's runs days behind.
+    if (monitor?.vix) byId.set("VIXCLS", { last: monitor.vix.last, chg_1d: null, spark: monitor.vix.spark });
     return TAPE_MARKETS.flatMap(({ label, ids, kind }) => {
       const m = ids.map((id) => byId.get(id)).find(Boolean);
       if (!m) return [];
@@ -482,8 +520,8 @@ export function StatusBar() {
         <span className="num">{ms != null ? `${ms}ms` : ok === false ? "down" : "…"}</span>
       </div>
       <div className="seg hide-sm">
-        <span className="label">Close</span>
-        <span className="num">{heat?.as_of ?? "—"}</span>
+        <span className="label">{heat?.live_at ? "Live" : "Close"}</span>
+        <span className="num">{heat ? priceStamp(heat.live_at, heat.as_of).replace(/^(live|close) /, "") : "—"}</span>
       </div>
       {label && (
         <div className="seg">

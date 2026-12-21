@@ -13,13 +13,14 @@ import { api, type BotStatus, type LLMRunRow, type RoutinesNext } from "@/lib/ap
 import { fmtAge, fmtBig, fmtET } from "@/lib/format";
 import { BOT_STALE_MS, Empty, Panel, Skeleton, useNow } from "./ui";
 import s from "./BotPanel.module.css";
+import { useCaps } from "./useCaps";
 
 // ── schedule (mirrors bot/main.py; times are America/New_York) ───────────
 
 const ROUTINES = [
   { name: "premarket", hh: 7, mm: 0, fri: false, role: "research", rule: "research only · no orders" },
-  { name: "execute", hh: 9, mm: 30, fri: false, role: "buy window", rule: "buys ≤5% · 2 new names/day" },
-  { name: "midday", hh: 13, mm: 0, fri: false, role: "sell window", rule: "sells ≥7% under cost" },
+  { name: "execute", hh: 9, mm: 30, fri: false, role: "buy window", rule: "buys ≤{pos} · {names} new names/day" },
+  { name: "midday", hh: 13, mm: 0, fri: false, role: "sell window", rule: "sells ≥{cut} under cost" },
   { name: "close", hh: 16, mm: 0, fri: false, role: "log P/L", rule: "logs day P/L" },
   { name: "weekly_review", hh: 17, mm: 0, fri: true, role: "review", rule: "post-mortem · proposals" },
 ] as const;
@@ -470,7 +471,7 @@ function Protection({ data, now }: { data: BotStatusX | undefined; now: number }
   const sync = data.last_sync_at && now ? `last sync ${fmtAge(data.last_sync_at, now)} ago` : null;
   return (
     <div className={s.protect}>
-      <span className={s.protectLbl} title="Breached trailing stops without a broker order are sold by the 5-minute sync_account job (needs the scheduler alive and DRY_RUN off). The −7% cut needs the midday routine.">
+      <span className={s.protectLbl} title="Breached trailing stops without a broker order are sold by the 5-minute sync_account job (needs the scheduler alive and DRY_RUN off). The midday cut needs the midday routine.">
         Synthetic stops
       </span>
       <span className={`pill ${armed ? "" : "alert"} ${s.banner}`}>{armed ? "Armed" : `Not armed${why ? ` — ${why}` : ""}`}</span>
@@ -602,6 +603,10 @@ const shortDay = (key: string) => {
 
 function Schedule({ data, runs, now, enabled }: { data: RoutinesNext | undefined; runs: LLMRunRow[]; now: number; enabled: boolean }) {
   const today = now ? etParts(now) : null;
+  const caps = useCaps();
+  // Mandate copy follows the risk-appetite dial (useCaps), not the neutral defaults.
+  const ruleOf = (rule: string) =>
+    rule.replace("{pos}", `${(caps.pos * 100).toFixed(1)}%`).replace("{names}", String(caps.names)).replace("{cut}", `${Math.round(caps.cut * 100)}%`);
   const nextName = enabled ? data?.next?.name : undefined;
   const lastBy = useMemo(() => {
     const m = new Map<string, LLMRunRow>();
@@ -647,7 +652,7 @@ function Schedule({ data, runs, now, enabled }: { data: RoutinesNext | undefined
             <span className={s.schedTime}>
               {pad(r.hh)}:{pad(r.mm)} <small>{r.fri ? "Fri" : "M–F"}</small>
             </span>
-            <span className={s.schedRule}>{r.rule}</span>
+            <span className={s.schedRule}>{ruleOf(r.rule)}</span>
             <span className={s.schedLast}>{last ? (ranToday ? "today" : shortDay(lastKey!)) : "never"}</span>
             {enabled && (
               <span className={s.schedMiss}>

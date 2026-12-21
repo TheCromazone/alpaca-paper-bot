@@ -110,6 +110,13 @@ def test_unknown_routine_and_tool_rejected():
     assert not tools.routine_allows("transfer_funds", "execute")
 
 
+def test_llm_facing_text_states_the_real_earnings_blackout():
+    from bot.llm import prompts
+    n = tools.EARNINGS_BLACKOUT_DAYS
+    assert f"within {n} calendar days" in prompts.EXECUTE_PROMPT
+    assert f"{n}-day earnings" in tools.REGISTRY["place_buy"].definition["description"]
+
+
 def test_tool_descriptions_state_the_real_thesis_minimum():
     for name, field in (("place_buy", "thesis"), ("place_sell", "reason")):
         d = tools.REGISTRY[name].definition
@@ -324,9 +331,29 @@ def test_earnings_blackout_covers_day_plus_two_late_stamp(fake, quotes):
         buy("AAPL")
 
 
+def test_earnings_blackout_covers_five_sessions_before_the_print(fake, quotes):
+    # Buying 3–5 sessions ahead was the GE/NFLX pattern (Oct 15 → Oct 20):
+    # day+7, even with a late time-of-day stamp, is still inside.
+    _earnings("AAPL", tools.EARNINGS_BLACKOUT_DAYS, hour=23)
+    with pytest.raises(ToolError, match="earnings blackout"):
+        buy("AAPL")
+
+
 def test_earnings_outside_blackout_allowed(fake, quotes):
-    _earnings("AAPL", 4)
+    _earnings("AAPL", tools.EARNINGS_BLACKOUT_DAYS + 1)
     assert buy("AAPL")["status"] == "submitted"
+
+
+def test_prelude_lists_exactly_the_names_the_handler_refuses():
+    from bot.llm import prompts
+    _earnings("CSCO", 3)
+    _earnings("CSCO", 5)                                # a later row must not hide the earlier date
+    _earnings("AMAT", tools.EARNINGS_BLACKOUT_DAYS + 1)  # outside the window: buyable
+    _earnings("UBER", -1)                               # reported yesterday: clear again
+    soon = (utcnow() + timedelta(days=3)).date().isoformat()
+    assert tools.earnings_blackout() == {"CSCO": soon}
+    prelude = prompts.build_system_messages(1.0)[0]["text"]
+    assert f"CSCO (reports {soon[5:]})" in prelude and "AMAT" not in prelude and "UBER" not in prelude
 
 
 def test_short_thesis_rejected(fake, quotes):
@@ -460,6 +487,19 @@ def test_same_turn_second_buy_stop_covers_both_buys(fake, quotes):
     assert stops[-1] == ("submit_trailing_stop", "AAPL", 40.0, LLM_TRAILING_STOP_PCT)
 
 
+@pytest.mark.parametrize("level, trail", [(2, 0.14), (-2, 0.07)])
+def test_fresh_buy_records_the_dials_trail_before_sync(fake, quotes, level, trail):
+    # A fresh name has no Position row until the 5-min sync, so the dial's
+    # trail was dropped and the synthetic stop used the 10% default — every
+    # holding on 2026-10-26 (dial +2) had trail_pct NULL.
+    from bot.db import set_setting
+    set_setting("risk_appetite", str(level))
+    fake.stop_error = RuntimeError("fractional orders must be DAY orders")
+    buy("AAPL", 1_000)
+    row = get_position("AAPL")
+    assert row is not None and row.trail_pct == trail and row.stop_order_id is None
+
+
 def test_top_up_keeps_a_tightened_trail(fake, quotes):
     # Midday tightened this winner to 7%; a top-up must not reset it to 10%.
     fake.add_position("AAPL", qty=10, avg=100)
@@ -494,11 +534,12 @@ def test_sell_all_sells_live_qty(fake, quotes):
     assert ("submit_market", "AAPL", 7.25, "sell") in fake.calls
 
 
-def test_sell_wash_window(fake, quotes):
+def test_sell_never_blocked_by_wash_window(fake, quotes):
+    # A recent buy must not disable the midday stop-loss; the wash window
+    # only gates re-entry buys.
     fake.add_position("AAPL", qty=10, avg=100)
     add_trade("AAPL", "buy", days_ago=1)
-    with pytest.raises(ToolError, match="wash window"):
-        sell("AAPL")
+    assert sell("AAPL")["status"] == "submitted"
 
 
 def test_sell_short_reason_rejected(fake, quotes):

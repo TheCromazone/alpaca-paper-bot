@@ -332,3 +332,26 @@ a.tile:hover .refLabel {
     display: none;
   }
 }
+
+/* Cinematic layer: the tiles assemble left→right with the panel entrance
+   (html[data-enter], armed by playEntrance in components/motion/settings.ts).
+   End state = the tile as above. */
+@keyframes tileIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+:global(html[data-enter]) .tile {
+  animation: tileIn var(--dur-enter) var(--ease-out-expo) backwards;
+  animation-delay: calc(var(--ti, 0) * 28ms);
+}
+.tile:nth-child(2) { --ti: 1; }
+.tile:nth-child(3) { --ti: 2; }
+.tile:nth-child(4) { --ti: 3; }
+.tile:nth-child(5) { --ti: 4; }
+.tile:nth-child(6) { --ti: 5; }
+.tile:nth-child(7) { --ti: 6; }
+.tile:nth-child(8) { --ti: 7; }
+.tile:nth-child(9) { --ti: 8; }
+.tile:nth-child(10) { --ti: 9; }

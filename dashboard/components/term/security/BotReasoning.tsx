@@ -12,6 +12,7 @@ import { api, term, type SecurityResp } from "@/lib/api";
 import { fmtChg, fmtET, fmtNum, fmtPx, fmtUSD, tone } from "@/lib/format";
 import { thesisHeadline, thesisParts } from "@/lib/thesis";
 import { Panel, useNow } from "../ui";
+import { useCaps } from "../useCaps";
 import { FitList, WordClamp } from "./Fit";
 import type { ThesisState } from "./thesisStatus";
 import { daysUntil, etDate, fmtD } from "./util";
@@ -131,12 +132,13 @@ type Gate = { ok: boolean | null; k: string; v: ReactNode };
  */
 function useEntryGates(data: SecurityResp): { gates: Gate[]; blocked: boolean } {
   const now = useNow(60_000);
+  const caps = useCaps();
   const { data: uni } = useQuery({ queryKey: ["universe"], queryFn: term.universe, refetchInterval: 300_000, staleTime: 120_000 });
   const { data: summary } = useQuery({ queryKey: ["summary"], queryFn: api.summary });
   const { data: regime } = useQuery({ queryKey: ["regime"], queryFn: api.regime, refetchInterval: 300_000, retry: false });
   const row = uni?.find((r) => r.ticker === data.ticker);
   const riskOff = regime?.regime_label === "risk_off";
-  const capPct = riskOff ? 0.025 : 0.05;
+  const capPct = riskOff ? caps.pos / 2 : caps.pos;
   const next = data.earnings.next;
   const inDays = next && now ? daysUntil(next.report_date, now) : null;
   const lastSell = data.trades.find((t) => t.side === "sell");
@@ -153,12 +155,12 @@ function useEntryGates(data: SecurityResp): { gates: Gate[]; blocked: boolean } 
       v: row ? (row.kind === "bond_etf" ? "bond ETF — avoided unless the thesis argues for it" : row.kind === "etf" ? "ETF" : "common equity") : "—",
     },
     {
-      // tools.py _check_earnings_blackout: report date within today … today+2 (whole dates).
-      ok: inDays == null ? null : !(inDays >= 0 && inDays <= 2),
+      // tools.py _check_earnings_blackout: report date within today … today+N (whole dates).
+      ok: inDays == null ? null : !(inDays >= 0 && inDays <= caps.blackout),
       k: "Earnings",
       v: next
-        ? inDays != null && inDays >= 0 && inDays <= 2
-          ? `reports ${inDays === 0 ? "today" : `in ${inDays}d`} — inside the 2-day blackout`
+        ? inDays != null && inDays >= 0 && inDays <= caps.blackout
+          ? `reports ${inDays === 0 ? "today" : `in ${inDays}d`} — inside the ${caps.blackout}-day blackout`
           : `next report in ${inDays ?? "—"}d — clear of the blackout`
         : "no report on the calendar — re-checked at order time",
     },
@@ -178,7 +180,7 @@ function useEntryGates(data: SecurityResp): { gates: Gate[]; blocked: boolean } 
       v: (
         <>
           ≤{(capPct * 100).toFixed(1)}%{summary ? ` ≈ ${fmtUSD(summary.equity * capPct, { compact: true })}` : ""}
-          {riskOff ? " (risk_off halves it)" : ""} · 10% trail · {riskOff ? 1 : 2} new names/day
+          {riskOff ? " (risk_off halves it)" : ""} · {Math.round(caps.trail * 100)}% trail · {riskOff ? 1 : caps.names} new names/day
         </>
       ),
     },

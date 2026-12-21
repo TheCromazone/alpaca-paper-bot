@@ -5,7 +5,7 @@
  * PORT monitor) so both hit the same TanStack cache entries.
  */
 import { useQuery } from "@tanstack/react-query";
-import { api, term, type PositionRow } from "@/lib/api";
+import { LIVE_POLL_MS, api, term, type PositionRow } from "@/lib/api";
 
 export function usePositions() {
   return useQuery({ queryKey: ["positions"], queryFn: api.positions, refetchInterval: 30_000 });
@@ -22,7 +22,7 @@ export function useHeldMonitor(positions?: PositionRow[]) {
     queryKey: ["monitor", tickers.join(",")],
     queryFn: () => term.monitor(tickers),
     enabled: positions !== undefined,
-    refetchInterval: 60_000,
+    refetchInterval: LIVE_POLL_MS,
   });
 }
 
