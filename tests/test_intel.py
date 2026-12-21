@@ -184,9 +184,45 @@ def test_drift_flags_cash_and_sector_breaches_and_records_events():
     assert "Rulebook audit" not in prompts.user_prompt_for("close")
 
 
+def test_day_pnl_prices_shares_bought_today_from_their_fill(client, monkeypatch):
+    import api.main as main_api
+    from bot.db import Trade
+    monkeypatch.setattr(main_api, "_alpaca", lambda: (_ for _ in ()).throw(RuntimeError("offline")))
+    now = datetime.now(timezone.utc)
+    today = now.astimezone(NY).date()
+    with SessionLocal.begin() as s:
+        _series(s, "NVDA", [98.0, 100.0], today - timedelta(days=1))
+        s.add(PortfolioSnapshot(at=now, equity=100_000, cash=10_000, buying_power=0, spy_close=500.0))
+        s.add(_pos("NVDA", 10, 90, 105))
+        for status, dry in (("filled", False), ("canceled", False), ("filled", True)):  # only the first is real
+            s.add(Trade(ticker="NVDA", side="buy", qty=4, price=103.0, notional=412.0, status=status,
+                        dry_run=dry, submitted_at=now, filled_at=now))
+    # 6 shares held overnight made 5 each, the 4 bought at 103 made 2 each.
+    brief = client.get("/terminal/brief").json()
+    assert next(i["text"] for i in brief["items"] if i["kind"] == "perf").startswith("Book +$38 ")
+    assert intel.digest()["top_driver"]["pnl_usd"] == 38.0
+    lot = {"qty": 4.0, "avg": 103.0}
+    assert all("sleeve" in t for t in client.get("/trades").json())  # the blotter's SRC label
+    assert client.get("/positions").json()[0]["bought_today"] == lot
+    assert client.get("/terminal/security/NVDA").json()["position"]["bought_today"] == lot
+
+
+def test_monitor_vix_history_has_one_value_per_session(client):
+    from bot.db import MarketRegime
+    fri = datetime(2026, 12, 18, 22, 20, tzinfo=timezone.utc)
+    with SessionLocal.begin() as s:
+        for i, (vix, day) in enumerate([(19.0, "2026-12-17"), (17.4, "2026-12-18"), (17.4, "2026-12-18"), (17.4, "2026-12-18")]):
+            s.add(MarketRegime(as_of=fri + timedelta(days=i - 1), vix=vix, regime_label="neutral", meta={"vix_date": day}))
+    vix = client.get("/terminal/monitor").json()["vix"]
+    assert vix["last"] == 17.4 and vix["spark"] == [19.0, 17.4]
+
+
 def test_finished_sessions_are_benchmarked_on_spy_closes_and_today_on_the_live_mark(client):
     from bot import performance
-    tue, wed, thu = date(2026, 11, 3), date(2026, 11, 4), date(2026, 11, 5)
+    # The last finished Tue-Wed-Thu: the brief reads bars from its last 20 days.
+    today = datetime.now(NY).date()
+    thu = today - timedelta(days=(today.weekday() - 3) % 7 or 7)
+    tue, wed = thu - timedelta(days=2), thu - timedelta(days=1)
     at = lambda d, h: datetime(d.year, d.month, d.day, h, tzinfo=timezone.utc)  # noqa: E731
     with SessionLocal.begin() as s:
         _series(s, "SPY", [720.0, 730.0], wed)  # bars for Tue and Wed; Thu's isn't in yet
@@ -197,7 +233,7 @@ def test_finished_sessions_are_benchmarked_on_spy_closes_and_today_on_the_live_m
         # SPY is held and marked today: the brief must compare the book with
         # SPY's move today (737.3 / 730), not Wednesday's bar (730 / 720).
         s.add(Position(ticker="SPY", qty=10, avg_cost=700, market_price=737.3, market_value=7373,
-                       unrealized_pnl=373, peak_price=740, opened_at=at(tue, 15), updated_at=datetime.now(timezone.utc)))
+                       unrealized_pnl=373, peak_price=740, opened_at=at(tue, 15), updated_at=at(thu, 15)))
     with SessionLocal() as s:
         assert performance.daily_equity_vs_spy(s) == [(tue, 100_000, 720.0), (wed, 101_000, 730.0), (thu, 102_000, 737.3)]
         assert [d[2] for d in intel.term._daily_snapshots(s)] == [720.0, 730.0, 737.3]

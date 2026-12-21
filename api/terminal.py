@@ -63,7 +63,7 @@ from bot.db import (
 )
 from bot import core
 from bot.llm.tools import EARNINGS_BLACKOUT_DAYS
-from bot.performance import spy_bar_closes
+from bot.performance import bought_today, buys_by_day, day_pnl as position_day_pnl, spy_bar_closes
 from bot.risk import appetite_profile
 
 router = APIRouter(prefix="/terminal", tags=["terminal"])
@@ -614,7 +614,12 @@ def monitor(tickers: str | None = Query(None, description="comma-separated; defa
         rows.sort(key=lambda r: _MONITOR_ORDER.index(r["group"]) if r["group"] in _MONITOR_ORDER else 99)
     vix = None
     if regime and regime.vix is not None:
-        hist = [x.vix for x in reversed(regimes) if x.vix is not None]
+        # One value per VIX session: the regime job also runs on weekends, and
+        # repeating Friday's close there made Monday's 1D change read 0.00.
+        hist = list({
+            (x.meta or {}).get("vix_date") or _aware(x.as_of).astimezone(ET).date().isoformat(): x.vix
+            for x in reversed(regimes) if x.vix is not None
+        }.values())
         vix = {
             "ticker": "VIX",
             "name": "CBOE Volatility Index",
@@ -764,6 +769,7 @@ def security(ticker: str, days: int = Query(730, ge=30, le=1825)) -> dict:
         held_rows = _held_positions(s)
         held = {p.ticker for p in held_rows}
         pos = next((p for p in held_rows if p.ticker == ticker), None)
+        bought = bought_today(s)
         equity, _ = _equity_now(s, held_rows)
         profile = s.get(CompanyProfile, ticker)
         decisions = s.scalars(
@@ -849,6 +855,7 @@ def security(ticker: str, days: int = Query(730, ge=30, le=1825)) -> dict:
             "broker_stop": bool(pos.stop_order_id),
             "opened_at": _iso(pos.opened_at),
             "updated_at": _iso(pos.updated_at),
+            "bought_today": bought.get(ticker),
         }
 
     return {
@@ -1081,7 +1088,10 @@ def risk() -> dict:
         (
             {
                 "ticker": p.ticker,
-                "sector": SECTOR_MAP.get(p.ticker, "Other"),
+                # The SPY core is exempt from the sector and size caps
+                # (bot/core.py). As "BroadETF" it read as a permanent 59%
+                # breach of the 25% sector cap.
+                "sector": "Core" if core.is_core(p.ticker) else SECTOR_MAP.get(p.ticker, "Other"),
                 "weight": (p.market_value or 0) / equity if equity else 0.0,
                 "market_value": p.market_value or 0.0,
             }
@@ -1163,7 +1173,8 @@ def risk() -> dict:
         "effective_n": _r(1 / hhi, 2) if hhi else None,
         "weights": [{**w, "weight": _r(w["weight"], 5), "market_value": _r(w["market_value"], 2)} for w in weights],
         "sector_load": sorted(
-            ({"sector": k, "weight": _r(v, 5), "cap": MAX_SECTOR_PCT, "over": v > MAX_SECTOR_PCT} for k, v in sector_load.items()),
+            ({"sector": k, "weight": _r(v, 5), "cap": None if k == "Core" else MAX_SECTOR_PCT,
+              "over": k != "Core" and v > MAX_SECTOR_PCT} for k, v in sector_load.items()),
             key=lambda x: -(x["weight"] or 0),
         ),
         "guards": guards,
@@ -1207,6 +1218,7 @@ def brief() -> dict:
             .order_by(asc(EarningsCalendar.report_date))
         ).all()
         protection = _stop_protection(s, now)
+        buys = buys_by_day(s, now - timedelta(days=7))
         flow = s.scalars(
             select(Signal)
             .where(Signal.ticker.in_(held or ["~"]))
@@ -1232,13 +1244,14 @@ def brief() -> dict:
     contrib = []
     for p in positions:
         ser = series.get(p.ticker, [])
-        prev = ser[-2][1] if len(ser) >= 2 else None
+        prev, day = (ser[-2][1], ser[-1][0]) if len(ser) >= 2 else (None, None)
         # Live mark vs the prior close when the position row is fresher than
         # the last daily bar; otherwise last bar vs the bar before it.
         if ser and _aware(p.updated_at) and _aware(p.updated_at).astimezone(ET).date() > ser[-1][0]:
-            prev = ser[-1][1]
+            prev, day = ser[-1][1], _aware(p.updated_at).astimezone(ET).date()
         if prev:
-            contrib.append((p.ticker, (p.market_price - prev) * p.qty, p.market_price / prev - 1))
+            contrib.append((p.ticker, position_day_pnl(p.qty, p.market_price, prev, buys.get((p.ticker, day))),
+                            p.market_price / prev - 1))
     day_pnl = sum(c[1] for c in contrib) if contrib else None
     # SPY on the book's basis: a live mark vs the prior close while the newest
     # bar is older than the mark. Bar-to-bar alone is the PRIOR session's move

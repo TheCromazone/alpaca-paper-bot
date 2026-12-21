@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api, term, type QuoteRow, type RiskGuard, type RiskResp } from "@/lib/api";
+import { api, positionDayPnl, term, type QuoteRow, type RiskGuard, type RiskResp } from "@/lib/api";
 import { fmtChg, fmtNum, fmtPx, fmtSignedUSD, tone } from "@/lib/format";
 import { Empty, Panel, Skeleton, useNow } from "./ui";
 import { DataAge } from "./DataAge";
@@ -90,7 +90,7 @@ type Row = {
   sev: Severity;
   /** 0 ok · 1 near · 2 breached — for sorting the Status column. */
   sevRank: number;
-  /** Today's $ change on the position: qty × (last − previous close). */
+  /** Today's $ change on the position (lib/api.ts positionDayPnl). */
   day: number | null;
   broker: boolean;
   /** Who would actually close this position at its guard. */
@@ -126,7 +126,7 @@ const COLS: { k: Key | "spark"; label: string; title: string; w?: number }[] = [
   { k: "spark", label: "30D", title: "Last 30 sessions, colored by the 30-day direction", w: 50 },
   { k: "last", label: "Last", title: "Last price" },
   { k: "chg1d", label: "1D", title: "1-day change, %" },
-  { k: "day", label: "Day $", title: "Today's P&L on the position: qty × (last − previous close)" },
+  { k: "day", label: "Day $", title: "Today's P&L on the position: overnight shares vs the previous close, shares bought today vs their fill" },
   { k: "qty", label: "Qty", title: "Shares held" },
   { k: "avg", label: "Avg cost", title: "Average cost per share" },
   { k: "mv", label: "Mkt val", title: "Market value ($)" },
@@ -213,7 +213,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
         avg: p.avg_cost,
         last,
         chg1d: finite(base) && base > 0 ? last / base - 1 : (q?.chg_1d ?? null),
-        day: finite(base) ? p.qty * (last - base) : null,
+        day: finite(base) ? positionDayPnl(p.qty, last, base, p.bought_today) : null,
         mv: p.market_value,
         w: equity ? p.market_value / equity : null,
         pnl: p.unrealized_pnl,
@@ -290,7 +290,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
   const sectors = useMemo(() => {
     const load = risk.data?.sector_load;
     if (load?.length) return [...load].sort((a, b) => b.weight - a.weight);
-    return (summary.data?.sector_breakdown ?? []).map((x) => ({ sector: x.sector, weight: x.weight, cap: 0.25, over: x.weight > 0.25 }));
+    return (summary.data?.sector_breakdown ?? []).map((x) => ({ sector: x.sector, weight: x.weight, cap: null, over: false })); // until /risk says which is the core
   }, [risk.data, summary.data]);
 
   const n = rows.length;
@@ -356,7 +356,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
           <Stat label="Buying power" title="Buying power, including margin">
             {usdK(summary.data?.buying_power)}
           </Stat>
-          <Stat label="Day P&L" title="Today's P&L on the held book (Σ qty × (last − previous close)), % of equity at the prior close">
+          <Stat label="Day P&L" title="Today's P&L on the held book (overnight shares vs the previous close, shares bought today vs their fill), % of equity at the prior close">
             <span style={{ color: toneVar(tot.day) }}>{tot.day == null ? "—" : fmtSignedUSD(tot.day, 0)}</span>
             <span className={s.statSub} style={{ color: toneVar(tot.day) }}>
               {dayPctEq != null ? fmtChg(dayPctEq) : ""}
@@ -555,7 +555,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
           </div>
         )}
         {fit.sectors && sectors.length > 0 && (
-          <div className={s.sectors} title={`Sector weight of equity; bars fill toward the ${Math.round((sectors[0]?.cap ?? 0.25) * 100)}% sector cap`}>
+          <div className={s.sectors} title={`Sector weight of equity; bars fill toward the ${Math.round((sectors.find((x) => x.cap)?.cap ?? 0.25) * 100)}% sector cap`}>
             <span className="label" style={{ fontSize: 9 }}>
               Sector load
             </span>
@@ -566,7 +566,7 @@ export function PortMonitor({ className = "", style }: { className?: string; sty
                   {(x.weight * 100).toFixed(1)}
                 </span>
                 <span className={s.sectorBar}>
-                  <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(1, x.weight / x.cap) * 100}%`, background: x.over ? "var(--warn)" : "var(--ink-3)" }} />
+                  <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${Math.min(1, x.weight / (x.cap ?? 1)) * 100}%`, background: x.over ? "var(--warn)" : "var(--ink-3)" }} />
                 </span>
               </span>
             ))}

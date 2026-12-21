@@ -17,6 +17,7 @@ import s from "./lab.module.css";
 
 const NAMES: Record<string, string> = {
   llm: "LLM routines",
+  core: "SPY core",
   loop: "Loops",
   desk: "Desk chat",
   user: "Manual ticket",

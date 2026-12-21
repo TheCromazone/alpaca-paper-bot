@@ -111,6 +111,7 @@ def digest(now: datetime | None = None) -> dict:
         latest = s.scalars(select(PortfolioSnapshot).order_by(desc(PortfolioSnapshot.at)).limit(1)).first()
         bench = perf.benchmark_since_inception(s)
         upcoming = _earnings(s, [p.ticker for p in held], today, today + timedelta(days=7))
+        buys = perf.buys_by_day(s, now - timedelta(days=7))
 
     cur = days[-1] if days else None
     prev = days[-2] if len(days) >= 2 else None
@@ -132,7 +133,7 @@ def digest(now: datetime | None = None) -> dict:
     for p in held:
         pc = _close_before(bars.get(p.ticker, []), day)
         if pc and p.market_price:
-            moves.append((p.ticker, p.qty * (p.market_price - pc), (p.market_price / pc - 1) * 100))
+            moves.append((p.ticker, perf.day_pnl(p.qty, p.market_price, pc, buys.get((p.ticker, day))), (p.market_price / pc - 1) * 100))
     drv = max(moves, key=lambda m: abs(m[1]), default=None)
     mov = max(moves, key=lambda m: abs(m[2]), default=None)
     inception = ({"bot_pct": bench["bot_return_pct"], "spy_pct": bench["spy_return_pct"],

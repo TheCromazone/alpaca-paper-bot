@@ -26,6 +26,7 @@ export function DataAge({
 }) {
   const now = useNow(15_000);
   if (at && bookAt && Math.abs(new Date(at).getTime() - new Date(bookAt).getTime()) < 10 * 60_000) return null;
+  if (at === undefined) return null; // still loading: the panel shows its skeleton
   if (!at) return <span className="pill" style={CHIP}>no data</span>;
   const ageText = now ? fmtAge(at, now) : "—";
   const stamp = new Date(at).toUTCString();

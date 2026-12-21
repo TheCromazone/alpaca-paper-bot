@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
+from sqlalchemy.orm import selectinload
 
 from bot import schedule as schedule_mod
 from bot.company import get_profile
@@ -57,6 +58,7 @@ from bot.risk import RISK_APPETITE_KEY, appetite_profile
 from bot.manual_trade import ManualTradeError, manual_trade
 from bot.performance import (
     benchmark_since_inception,
+    bought_today,
     despike_equity,
     realized_performance,
     signal_attribution,
@@ -432,12 +434,13 @@ def positions() -> list[dict]:
                         latest_trades[t.ticker] = t
             # Local-DB Position rows for stop info (peak_price, stop_order_id).
             with SessionLocal() as s:
+                bought = bought_today(s)
                 local_pos = {
                     p.ticker: p
                     for p in s.scalars(select(Position)).all()
                 }
         else:
-            local_pos = {}
+            local_pos, bought = {}, {}
 
         out = []
         for p in sorted(live, key=lambda x: -x.market_value):
@@ -478,6 +481,7 @@ def positions() -> list[dict]:
                 "decision_at": decision_at,
                 "decision_action": decision_action,
                 "stop_order_id": local.stop_order_id if local else None,
+                "bought_today": bought.get(p.symbol),
             })
         return out
     except Exception as exc:
@@ -486,6 +490,7 @@ def positions() -> list[dict]:
         # Original DB-only path (keeps the dashboard alive in degraded mode).
         with SessionLocal() as s:
             rows = s.scalars(select(Position).order_by(desc(Position.market_value))).all()
+            bought = bought_today(s)
             out = []
             for p in rows:
                 stop_price = p.peak_price * (1 - (p.trail_pct or LLM_TRAILING_STOP_PCT)) if p.peak_price else 0
@@ -514,6 +519,7 @@ def positions() -> list[dict]:
                     "decision_at": _iso_utc(d.at) if d else None,
                     "decision_action": d.action if d else None,
                     "stop_order_id": p.stop_order_id,
+                    "bought_today": bought.get(p.ticker),
                 })
         return out
 
@@ -531,7 +537,7 @@ def trades(limit: int = Query(100, ge=1, le=500)) -> list[dict]:
     """
     with SessionLocal() as s:
         rows = s.scalars(
-            select(Trade).order_by(desc(Trade.submitted_at)).limit(limit)
+            select(Trade).options(selectinload(Trade.decisions)).order_by(desc(Trade.submitted_at)).limit(limit)
         ).all()
         local: list[dict] = []
         local_ids: set[str] = set()
@@ -554,6 +560,7 @@ def trades(limit: int = Query(100, ge=1, le=500)) -> list[dict]:
                 "composite_score": decision.composite_score if decision else None,
                 "score_breakdown": decision.score_breakdown if decision else None,
                 "action": decision.action if decision else None,
+                "sleeve": t.sleeve,
                 "source": "local",
             })
 

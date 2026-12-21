@@ -78,7 +78,7 @@ const binding = (g: GuardX) => {
 };
 
 /** Config sector keys → display names ("FixedIncome" → "Fixed income"). */
-const SECTOR_NAMES: Record<string, string> = { FixedIncome: "Fixed income", RealEstate: "Real estate", ConsumerStaples: "Consumer staples", ConsumerDiscretionary: "Consumer disc." };
+const SECTOR_NAMES: Record<string, string> = { Core: "SPY core", BroadETF: "Broad ETF", FixedIncome: "Fixed income", RealEstate: "Real estate", ConsumerStaples: "Consumer staples", ConsumerDiscretionary: "Consumer disc." };
 export const sectorName = (k: string) =>
   SECTOR_NAMES[k] ?? k.replace(/([a-z])([A-Z])/g, (_, a: string, b: string) => `${a} ${b.toLowerCase()}`);
 
@@ -219,10 +219,10 @@ type StatDef = { k: string; label: string; short?: string; value: ReactNode; sub
 
 function statDefs(d: RiskResp, x: ReturnType<typeof derive>): StatDef[] {
   return [
-    { k: "vol", label: "Ann. vol", value: pct(d.ann_vol), sub: `SPY ${pct(d.spy_ann_vol)}`, title: "Annualised volatility of daily equity returns" },
+    { k: "vol", label: "Ann. vol", short: "Vol", value: pct(d.ann_vol), sub: `SPY ${pct(d.spy_ann_vol)}`, title: "Annualised volatility of daily equity returns" },
     { k: "sharpe", label: "Sharpe", value: fmtNum(d.sharpe, 2), sub: `ann. ret ${fmtChg(d.ann_return)}` },
     { k: "sortino", label: "Sortino", value: fmtNum(d.sortino, 2), sub: "downside-dev adj." },
-    { k: "up", label: "Up days", value: pct(d.up_days_pct, 1), sub: `${x.up} / ${x.rets.length} sessions` },
+    { k: "up", label: "Up days", short: "Up", value: pct(d.up_days_pct, 1), sub: `${x.up} / ${x.rets.length} sessions` },
     { k: "beta", label: "Beta", value: fmtNum(d.beta, 2), sub: "vs SPY · daily" },
     { k: "corr", label: "Corr", value: fmtNum(d.corr, 2), sub: "ρ to SPY · daily" },
     {
@@ -244,12 +244,16 @@ function statDefs(d: RiskResp, x: ReturnType<typeof derive>): StatDef[] {
     {
       k: "mdd",
       label: "Max DD",
+      short: "MDD",
+      title: "Deepest drawdown from a peak",
       value: <span className={tone(d.max_drawdown)}>{pct(d.max_drawdown)}</span>,
       sub: `trough ${fmtD(x.trough?.d)}`,
     },
     {
       k: "dd",
       label: "Cur. DD",
+      short: "DD",
+      title: "Drawdown from the peak right now",
       value: <span className={d.drawdown && d.drawdown < -0.0005 ? "down" : "flat"}>{pct(d.drawdown)}</span>,
       sub: d.max_drawdown ? `${Math.round(((d.drawdown ?? 0) / d.max_drawdown) * 100)}% of max DD` : "—",
       bar: d.max_drawdown ? { v: Math.min(1, (d.drawdown ?? 0) / d.max_drawdown), c: "var(--down)" } : undefined,
@@ -265,6 +269,7 @@ function statDefs(d: RiskResp, x: ReturnType<typeof derive>): StatDef[] {
     {
       k: "top5",
       label: "Top-5 wt",
+      short: "Top5",
       value: pct(d.top5_weight, 1),
       sub: `${pct(x.top5Inv, 1)} of invested`,
       title: "Top-5 wt: share of total equity held in the five largest positions (concentration)",
@@ -312,17 +317,17 @@ function SectorLoad({ d, page }: { d: RiskResp; page: boolean }) {
     <div className={s.sectors} data-page={page || undefined}>
       {d.sector_load.length === 0 && <span className="dim">No positions.</span>}
       {d.sector_load.map((x) => {
-        const c = x.over ? "var(--alert)" : x.weight >= x.cap * 0.8 ? "var(--warn)" : "rgba(59,140,255,0.8)";
+        const c = x.cap == null ? "var(--ink-3)" : x.over ? "var(--alert)" : x.weight >= x.cap * 0.8 ? "var(--warn)" : "rgba(59,140,255,0.8)";
         return (
-          <div key={x.sector} className={s.sector} title={`${sectorName(x.sector)}: ${pct(x.weight)} of equity · cap ${pct(x.cap, 0)}`}>
+          <div key={x.sector} className={s.sector} title={`${sectorName(x.sector)}: ${pct(x.weight)} of equity · ${x.cap == null ? "no sector cap" : `cap ${pct(x.cap, 0)}`}`}>
             <span className={s.sectorName}>{sectorName(x.sector)}</span>
-            <Bar value={x.weight} max={max} cap={x.cap} color={c} width="100%" height={page ? 7 : 5} />
+            <Bar value={x.weight} max={max} cap={x.cap ?? undefined} color={c} width="100%" height={page ? 7 : 5} />
             <span className={s.sectorVal} style={{ color: x.over ? "var(--alert)" : undefined }}>
               {pct(x.weight, 1)}
             </span>
             {page && (
               <span className={s.sectorVal} style={{ color: "var(--ink-3)" }}>
-                {x.over ? "OVER" : `${pct(x.cap - x.weight, 1)}`}
+                {x.cap == null ? "—" : x.over ? "OVER" : pct(x.cap - x.weight, 1)}
               </span>
             )}
           </div>
@@ -343,7 +348,7 @@ function Weights({ d }: { d: RiskResp }) {
             {w.ticker}
           </Link>
           <span style={{ color: "var(--ink-3)", fontFamily: "var(--font-plex-cond)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sectorName(w.sector)}</span>
-          <Bar value={w.weight} max={max} cap={POSITION_CAP} color={w.weight > POSITION_CAP ? "var(--warn)" : "rgba(59,140,255,0.8)"} width="100%" height={6} />
+          <Bar value={w.weight} max={max} cap={w.sector === "Core" ? undefined : POSITION_CAP} color={w.sector === "Core" ? "var(--ink-3)" : w.weight > POSITION_CAP ? "var(--warn)" : "rgba(59,140,255,0.8)"} width="100%" height={6} />
           <span>{pct(w.weight, 2)}</span>
           <span style={{ color: "var(--ink-2)" }}>${fmtNum(w.market_value, 0)}</span>
         </div>

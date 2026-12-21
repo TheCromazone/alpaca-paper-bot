@@ -721,10 +721,25 @@ a {
   }
 }
 @media (max-width: 720px) {
-  .hide-sm {
-    display: none !important;
+  .hide-sm,
+  .brand-name,
+  .cmd-go {
+    display: none !important; /* the keyboard's Enter is GO */
+  }
+  .cmd-input {
+    min-width: 0;
+  }
+  .panel-head {
+    height: auto;
+    min-height: 26px;
+    flex-wrap: wrap;
+  }
+  .panel-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
   }
   .cmd {
+    position: static; /* the suggestions then span the bar, not the short input */
     min-width: 0;
   }
 }

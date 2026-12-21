@@ -116,6 +116,15 @@ export type HistoryPoint = {
   spy_close: number | null;
 };
 
+/** Shares of a position bought in today's session, at their average fill. */
+export type BoughtToday = { qty: number; avg: number } | null;
+
+/** A position's P&L today: shares held overnight move from the prior close,
+ *  shares bought today from their fill. Mirrors bot/performance.py:day_pnl. */
+export function positionDayPnl(qty: number, last: number, prev: number, bought?: BoughtToday) {
+  return (last - prev) * qty - (bought ? (bought.avg - prev) * Math.min(bought.qty, qty) : 0);
+}
+
 export type PositionRow = {
   ticker: string;
   sector: string;
@@ -135,6 +144,7 @@ export type PositionRow = {
   decision_at: string | null;
   decision_action: string | null;
   stop_order_id: string | null;
+  bought_today?: BoughtToday;
 };
 
 export type TradeRow = {
@@ -152,6 +162,8 @@ export type TradeRow = {
   composite_score: number | null;
   score_breakdown: Record<string, unknown> | null;
   action: string | null;
+  /** Who placed it (Trade.sleeve); null on rows from before 2026-10-15. */
+  sleeve?: string | null;
   /** "local" = LLM/manual order with a thesis, "alpaca_fill" = pulled from
    *  Alpaca's order history (trailing-stop sells, etc.) — no thesis. */
   source?: "local" | "alpaca_fill";
@@ -614,6 +626,7 @@ export type SecurityResp = {
     broker_stop: boolean;
     opened_at: string | null;
     updated_at: string | null;
+    bought_today?: BoughtToday;
   } | null;
   profile: {
     name: string | null;
@@ -706,7 +719,8 @@ export type RiskResp = {
   hhi: number | null;
   effective_n: number | null;
   weights: { ticker: string; sector: string; weight: number; market_value: number }[];
-  sector_load: { sector: string; weight: number; cap: number; over: boolean }[];
+  /** `cap` is null on the "Core" row: the SPY sleeve has no sector cap. */
+  sector_load: { sector: string; weight: number; cap: number | null; over: boolean }[];
   guards: RiskGuard[];
   curve: { d: string; equity: number; bot_pct: number | null; spy_pct: number | null; dd: number | null }[];
 };

@@ -224,3 +224,16 @@ def test_breached_stop_status_follows_who_will_actually_sell(client, monkeypatch
     assert item()["metrics"]["action"] == "SELL @ next sync"
     assert item()["metrics"]["stop_enforced_by"] == "synthetic"
     assert client.get("/bot/status").json()["synthetic_stops"] is True
+
+
+def test_the_spy_core_is_not_a_sector_cap_breach(client):
+    now = datetime.now(timezone.utc)
+    with SessionLocal.begin() as s:
+        s.add(PortfolioSnapshot(at=now, equity=100_000, cash=10_000, buying_power=0, spy_close=700))
+        for t, mv in (("SPY", 59_000), ("NVDA", 26_000), ("QQQ", 5_000)):
+            s.add(Position(ticker=t, qty=1, avg_cost=mv, market_price=mv, market_value=mv, unrealized_pnl=0,
+                           peak_price=mv, opened_at=now, updated_at=now))
+    load = {x["sector"]: x for x in client.get("/terminal/risk").json()["sector_load"]}
+    assert load["Core"]["over"] is False and load["Core"]["cap"] is None
+    assert load["Tech"]["over"] is True  # picks are still held to the 25% cap
+    assert load["BroadETF"]["weight"] == pytest.approx(0.05)  # an ETF pick isn't the core

@@ -6,7 +6,7 @@
  * the same ladder for the technical levels instead.
  */
 import type { CSSProperties } from "react";
-import type { SecurityResp } from "@/lib/api";
+import { positionDayPnl, type SecurityResp } from "@/lib/api";
 import type { Enforcement } from "./enforcement";
 import { fmtChg, fmtNum, fmtPx, fmtSignedUSD, tone } from "@/lib/format";
 import { Bar, Panel, useNow } from "../ui";
@@ -190,7 +190,7 @@ export function PositionPanel({
   const covers = fb != null && Math.abs(fb.qty - pos.qty) < 0.005;
   const dAvg = covers ? pos.avg_cost - fb!.avg : null;
   const fromPeak = pos.peak_price ? px / pos.peak_price - 1 : null;
-  const dayPnl = prev != null && last != null ? pos.qty * (last - prev) : null;
+  const dayPnl = prev != null && last != null ? positionDayPnl(pos.qty, last, prev, pos.bought_today) : null;
   const dayPct = prev ? (last ?? px) / prev - 1 : null;
   // R-multiple: open P&L per share ÷ the initial risk the bot accepted (avg cost → the midday cut).
   const riskPs = pos.avg_cost - pos.midday_cut_price;

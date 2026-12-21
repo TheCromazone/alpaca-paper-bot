@@ -18,6 +18,15 @@ type Filter = "ALL" | "BUY" | "SELL";
 
 type Src = { code: string; fg: string; title: string };
 
+/** Orders an actor other than the LLM routines placed, by Trade.sleeve. */
+const BY_SLEEVE: Record<string, Src> = {
+  core: { code: "CORE", fg: "var(--ink-2)", title: "SPY core sleeve rebalance (no LLM involved)" },
+  synthetic: { code: "STOP", fg: "var(--ink-2)", title: "Automatic exit: trailing stop or cost cut, sold by the scheduler" },
+  loop: { code: "LOOP", fg: "var(--cyan)", title: "Placed by a Loop rule" },
+  desk: { code: "DESK", fg: "var(--ink)", title: "Approved in the Desk chat" },
+  mcp: { code: "MCP", fg: "var(--cyan)", title: "Proposed over MCP and approved" },
+};
+
 function sourceOf(t: TradeRow): Src {
   if (t.source === "alpaca_fill") {
     const ot = (t.order_type ?? "").toLowerCase();
@@ -32,6 +41,7 @@ function sourceOf(t: TradeRow): Src {
   const kind = (t.score_breakdown as { kind?: string } | null)?.kind;
   if (kind === "bootstrap_inferred_exit")
     return { code: "STOP", fg: "var(--ink-2)", title: "Exit inferred from the 10% trailing stop (reconstructed — no broker record)" };
+  if (t.sleeve && BY_SLEEVE[t.sleeve]) return BY_SLEEVE[t.sleeve];
   return { code: "LLM", fg: "var(--cyan)", title: "Placed by an LLM routine (place_buy / place_sell)" };
 }
 

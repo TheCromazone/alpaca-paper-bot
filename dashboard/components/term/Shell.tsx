@@ -483,7 +483,11 @@ export function StatusBar() {
   const { ms, ok } = useApiLatency();
   const cells = (heat?.cells ?? []).filter((c) => c.chg_1d != null);
   const markets: TapeItem[] = useMemo(() => {
-    const byId = new Map((monitor?.macro ?? []).map((m) => [m.series_id, m]));
+    const byId = new Map<string, { last: number | null; chg_1d: number | null; spark: (number | null)[] }>(
+      (monitor?.macro ?? []).map((m) => [m.series_id, m]),
+    );
+    // The same-day VIX close every other panel shows; FRED's runs days behind.
+    if (monitor?.vix) byId.set("VIXCLS", { last: monitor.vix.last, chg_1d: null, spark: monitor.vix.spark });
     return TAPE_MARKETS.flatMap(({ label, ids, kind }) => {
       const m = ids.map((id) => byId.get(id)).find(Boolean);
       if (!m) return [];
