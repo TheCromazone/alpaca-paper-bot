@@ -13,7 +13,7 @@ The README describes a *retired* composite-score quant strategy (every-5-min tic
 Each routine is an LLM tool-use loop persisted as one `LLMRun` row. Since the
 2026-05-20 cutover the live backend is **OpenAI Codex OAuth** (`LLM_PROVIDER=codex_oauth`,
 model `gpt-5.6-terra` since 2026-07-20, $0/call under the ChatGPT Plus subscription — `usd_cost` in
-`llm_runs` is legitimately 0.0). The Anthropic Claude path (`claude-opus-5-5`) remains a fallback:
+`llm_runs` is legitimately 0.0). The Anthropic Claude path (`claude-opus-5-6`) remains a fallback:
 flip `LLM_PROVIDER=anthropic` in `.env` if Codex breaks. It needs Anthropic credits first; see the cost section.
 Times are anchored to `America/New_York` so DST is automatic, and each daily
 routine is skipped (JobRun status `skipped`) on NYSE holidays.
@@ -148,6 +148,8 @@ research behind it: `docs/research/2026-10-13-platform-teardown.md`.
   Loops and briefs are evaluated only while the market is open (a level
   condition like "account down 1.5% today" stays true all evening and re-ran
   the brief every cooldown); alerts are plain events and run around the clock.
+  An alert announces a condition once and re-arms when it clears
+  (`last_state.announced`); missing data doesn't count as cleared.
 - **Sleeves** — `Trade.sleeve` (`llm|loop|desk|user|synthetic|mcp|quant`,
   NULL = llm) from `control.sleeve()`; per-sleeve P/L in `/lab/sleeves`.
 - **Replay** — `LLMRun.transcript` (every text/tool step, clipped) written by
@@ -206,7 +208,10 @@ Ideas ported from virattt/ai-hedge-fund and HKUDS/Vibe-Trading.
   `latest_quotes`.
 - **"Today"** is a live mark vs the prior session's close for the book and
   for SPY alike: `terminal.brief` (`rel_spy_1d`, which the KPI strip shows),
-  PORT's 1D / DAY P&L (`PortMonitor.tsx`), `metrics.symbol_metrics`. HEAT, the
+  PORT's 1D / DAY P&L (`PortMonitor.tsx`), `metrics.symbol_metrics`. Shares
+  bought today count from their fill, not the prior close: use
+  `performance.day_pnl` (`positionDayPnl` in `lib/api.ts`), never
+  `qty × (last − prev)`. HEAT, the
   tape, WEI and the security quote are live too: `api/terminal.py:_live_marks`
   (one cached Alpaca IEX snapshot call, 10 s TTL, 60 s back-off on failure)
   splices today's last trade over the daily bars via `_with_live`, and the
@@ -234,7 +239,7 @@ Each runs as a scheduled job that writes rows the LLM reads via tools. All times
 
 Politician and investor signals carry **per-source weights** in `bot/config.py` (`POLITICIAN_WEIGHTS`, `INVESTOR_WEIGHTS`). The aggregator multiplies `amount` by weight on read so Pelosi/Berkshire moves count more than backbenchers / multi-strats. Add new names there, not in the scrapers.
 
-The label is a score over VIX, the SPY 50/200 MA ratio, breadth and the curve (`regime._label`). Since 2026-11-22 SPY closing under its 200d MA (`meta.spy_vs_200d` < 0) costs a point and voids the MA-ratio bonus: without it the label read `neutral` on 2026-11-20 with SPY −11% from its high, VIX 36 and breadth 30%, because the ratio takes months to turn. No hysteresis around the line yet.
+The label is a score over VIX, the SPY 50/200 MA ratio, breadth and the curve (`regime._label`). Since 2026-11-22 SPY closing under its 200d MA (`meta.spy_vs_200d` < 0) costs a point and voids the MA-ratio bonus: without it the label read `neutral` on 2026-11-20 with SPY −11% from its high, VIX 36 and breadth 30%, because the ratio takes months to turn. Since 2026-12-21 `regime._hold` adds a 2% band around the 200d line to `risk_off`, the label that halves the SPY core: it starts only with SPY more than 2% under the line and ends only once SPY is more than 2% over it (`meta.raw_label` keeps the unbanded label). Four flips from Nov 24 to Dec 18, all with SPY inside 2% of the line, had round-tripped the core for about 1.2% of equity; the 20-year replay is in `docs/research/2026-12-21-opus-5-6-sweep.md`.
 
 The market-regime label (`risk_on` / `neutral` / `risk_off`) is also injected into the LLM's system prompt prelude in `bot/llm/prompts.py`, so every routine has the regime label on the first turn even before calling `get_market_regime`. The prelude also lists the names inside the earnings blackout today (`tools.earnings_blackout()`, the same function the `place_buy` check reads), and premarket must spend its idea slots on names that can be bought.
 
@@ -285,7 +290,7 @@ There is no lint config; the dashboard has `npm run lint` (eslint) but it isn't 
 
 - **Bot scheduler** — long-lived `python -m bot.main`, written by APScheduler (`BlockingScheduler`).
 - **API** — uvicorn on `127.0.0.1:8765`. CORS allow-list is `localhost:3001` and `localhost:3000`. Also reachable from the internet through Tailscale Funnel, key-gated (see Hosted dashboard below).
-- **Dashboard** — Next.js 16 dev server on `http://localhost:3001`. **Port :3000 is the user's personal portfolio site**, do not collide. The pin to 3001 lives in `dashboard/package.json` (`next dev -p 3001`).
+- **Dashboard** — Next.js 16 on `http://localhost:3001`. `run_bot.bat` calls `scripts/serve_dashboard.bat`, which builds and serves the production bundle (dev server only if the build fails), so a dashboard edit shows up after a rebuild: use `scripts\run_dashboard.bat` (hot reload) for UI work, with the `AlpacaBot` task's dashboard stopped. **Port :3000 is the user's personal portfolio site**, do not collide. The pin to 3001 lives in `dashboard/package.json` (`dev` and `start`).
 - Task Scheduler entry `AlpacaBot` triggers `run_bot.bat` weekdays at 06:25 PT. `MultipleInstancesPolicy=IgnoreNew` means the trigger is a no-op if the bot is already alive — works as a daily health check rather than a daily restart. `register_task.ps1` (run from elevated shell) optionally adds an at-startup trigger for reboot recovery.
 - `run_bot.bat` kill-stale logic widens to all three services, so a refire never produces ghost processes.
 
@@ -309,7 +314,7 @@ same-origin `/api/*` → `dashboard/app/api/[...path]/route.ts` (adds
 
 Single DB shared by bot and API. Tables (in `bot/db.py`):
 - `news_items`, `signals`, `decisions`, `trades`, `portfolio_snapshots`, `positions` — used by both strategies.
-- `job_runs` — every scheduled job run (research_tick, llm_*, regime_refresh, earnings_refresh, senate_refresh, etc.) for observability.
+- `job_runs` — every scheduled job run (research_tick, llm_*, regime_refresh, earnings_refresh, senate_refresh, etc.) for observability. ~100k rows and never pruned; keep "newest run" queries on the `started_at` indexes.
 - `price_history` — daily bars (close + nullable open/high/low/volume; IEX volume = relative only) for the universe plus `MONITOR_EXTRA` monitor-only ETFs (sectors, global, FX, commodities, crypto — not in FULL_UNIVERSE or TICKER_NAMES).
 - `macro_series` — FRED yields/spreads/dollar/oil/VIX plus same-day Yahoo closes for the monitor's underlyings (series_id `YF:<symbol>`; `bot/signals/macro.py`, daily 17:40 ET). `company_profiles` is also refreshed weekly for the whole universe (`bot/signals/profiles.py`, Sun 05:00 UTC).
 - `llm_runs` — per-routine token + cost + tool_trace ledger; backs `/llm/runs` and `/llm/cost`. `transcript` (JSON) holds the replayable step log.
@@ -336,9 +341,9 @@ When extending `bot/llm/tools.py`:
 
 ## Anthropic / cost guardrails
 
-- Model: `claude-opus-5-5` (since 2026-09-22). Thinking is always on; `effort` is the depth/cost dial, set per routine in `LLM_EFFORT_BY_ROUTINE` (API default is `medium`). `LLM_MAX_OUTPUT_TOKENS` (8000) has to cover thinking + reply. A turn that hits it, or comes back `refusal`, fails the run without executing that turn's tool calls; `pause_turn` (server web search) is resumed. Per-model price table in `bot/llm/anthropic_client.py` (Opus 5.5: $4/M input, $20/M output, $0.20/M cache read, $5/M 5-min cache write, ~$10/1000 web searches); each turn is priced by the model that actually served it.
+- Model: `claude-opus-5-6` (since 2026-12-21; same price as 5.5). It needs 30-day data retention on the Anthropic org. Thinking is always on and its blocks are tied to the exact history before them, so replay every returned block unmodified and in place, `fallback` markers included (an edited history is a 400); `effort` is the depth/cost dial, set per routine in `LLM_EFFORT_BY_ROUTINE` (API default is `medium`). `LLM_MAX_OUTPUT_TOKENS` (8000) has to cover thinking + reply. A turn that hits it, or comes back `refusal`, fails the run without executing that turn's tool calls; `pause_turn` (server web search) is resumed. Per-model price table in `bot/llm/anthropic_client.py` (Opus 5.5: $4/M input, $20/M output, $0.20/M cache read, $5/M 5-min cache write, ~$10/1000 web searches); each turn is priced by the model that actually served it.
 - Every request opts into server-side refusal fallbacks (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`), so a classifier false positive (e.g. bio on a biotech name) gets re-served by another Opus instead of failing the routine. It also uses top-level automatic prompt caching on top of the strategy-block breakpoint, and `web_search_20260209` (dynamic filtering).
-- **As of 2026-09-22 the Anthropic credit balance is zero**: the key is valid and lists Opus 5.5, but every Messages call 400s until credits are bought. Don't flip `LLM_PROVIDER=anthropic` before then.
+- **As of 2026-09-22 the Anthropic credit balance is zero**: the key is valid (it lists Opus 5.6 as of 2026-12-21), but every Messages call 400s until credits are bought. Don't flip `LLM_PROVIDER=anthropic` before then.
 - Daily cap: `LLM_DAILY_USD_BUDGET` (default $12). Runner's `_today_usd_spent()` sums all of today's LLMRun rows + the in-flight accumulator before each tool iteration; halts with `status='budget_halt'` when exceeded.
 - The user's Anthropic org has hit the **30k input-tokens/min rate limit** on Opus routines. Mitigations already in place: SDK `max_retries=8`, 12s `LLM_TURN_THROTTLE_SECONDS` between turns (in `bot/config.py`, applied in `bot/llm/runner.py` after the first turn), tool-result caps (`LLM_MAX_TOOL_RESULT_NEWS=8`, `LLM_MAX_TOOL_RESULT_SIGNALS=10`), and transcript caching (cache reads don't count toward input-tokens/min). If you're still seeing 429s, lower the routine's effort or reduce the iteration ceiling. Don't cut `max_tokens` (thinking needs the room) and don't disable the throttle. Verified working: Apr-27 smoke run did 17 turns in ~100s, status=ok, ~74% cache-hit ratio.
 
